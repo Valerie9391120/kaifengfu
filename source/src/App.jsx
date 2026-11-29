@@ -90,6 +90,8 @@ import { FoxSection } from "./panels/FoxSection.jsx";
 import { TouchSection } from "./panels/TouchSection.jsx";
 import { TouchLayer } from "./touch/TouchLayer.jsx";
 import { touchOn, touchEffect, touchMap } from "./touch/parts.js";
+import { TOUCH_MAPS_KEY, emptyMaps, readMaps, packMaps, describerOf } from "./touch/maps.js";
+import { TouchMapsSheet } from "./panels/TouchMapsSheet.jsx";
 import { FoxNotePad } from "./chat/FoxNotePad.jsx";
 import { createListener, pauseOf } from "./call/listen.js";
 import { createSayer, segmentsOfReply, segmentsOfItems } from "./call/say.js";
@@ -765,6 +767,7 @@ export default function App({ account = {} }) {
       refreshTh();
       refreshFox();
       refreshQx();
+      refreshTouchLib(); // 触感空间的说法库
       refreshPd();
       refreshLuofu();
       setCloset(readCloset(store.peek(CLOSET_KEY)));
@@ -843,6 +846,8 @@ export default function App({ account = {} }) {
       if (has(FOX_STATE)) refreshFox();
       // 秘戏钱匣：别的设备导了签库、删了加了签、改了抽哪几样
       if (keys.includes(QX_KEY)) refreshQx();
+      // 触感空间的说法库：别的设备上写了、改了、删了一套
+      if (keys.includes(TOUCH_MAPS_KEY)) refreshTouchLib();
       // 拼豆作：别的设备存了、删了一幅；家里的闹钟写了他那块板子；别的设备上拼了她那块（开着的话那一页换上，见 page.js 的 adopt）
       if (has(PD_WORK) || keys.includes(PD_HIS)) refreshPd();
       if (keys.includes(PD_STATE)) setPdIncoming(readState(store.peek(PD_STATE)));
@@ -3018,6 +3023,16 @@ export default function App({ account = {} }) {
   };
 
   const touchApi = useRef(null); // 触感空间那一层交出来的把手（见 touch/TouchLayer.jsx）
+  // 触感空间的说法库（kfs2:touch:maps，见 touch/maps.js）：自己写的那几套，一整份存在一条里
+  const [touchLib, setTouchLib] = useState(emptyMaps);
+  const refreshTouchLib = () => setTouchLib(readMaps(store.peek(TOUCH_MAPS_KEY)));
+  const saveTouchLib = (lib) => {
+    setTouchLib(lib);
+    store.set(TOUCH_MAPS_KEY, packMaps(lib)).then((ok) => {
+      if (!ok) markStorageFail();
+    });
+  };
+  const touchHow = useMemo(() => describerOf(touchMap(settings, touchLib), touchLib), [settings, touchLib]);
   const sendText = () => {
     const t = input.trim();
     if (editing) {
@@ -6074,6 +6089,18 @@ export default function App({ account = {} }) {
         </Sheet>
       );
     }
+    if (sheet === "touchmaps") {
+      return (
+        <TouchMapsSheet
+          lib={touchLib}
+          onLib={saveTouchLib}
+          cur={touchMap(settings, touchLib)}
+          onUse={(id) => updateSettings({ touch: { on: touchOn(settings), effect: touchEffect(settings), map: id } })}
+          onSave={saveDoc}
+          onClose={() => setSheet("account")}
+        />
+      );
+    }
     if (sheet === "avbook") {
       return (
         <Sheet title="头像册" onClose={() => setSheet("account")}>
@@ -6101,7 +6128,7 @@ export default function App({ account = {} }) {
           {/* 他自己醒（狐宇宙，卿卿 10 月 20 日要的，见 fox.js、panels/FoxSection.jsx）：跟“他写心里话”放在一处，都是他的事 */}
           <FoxSection settings={settings} onChange={updateSettings} state={foxState} canKnock={knockList().length > 0} now={now.getTime()} />
           {/* 触感空间（见 touch/parts.js、panels/TouchSection.jsx）：开关就是入口，对话页上不另添按钮 */}
-          <TouchSection settings={settings} onChange={updateSettings} />
+          <TouchSection settings={settings} onChange={updateSettings} lib={touchLib} onLib={() => setSheet("touchmaps")} />
           <div style={{ height: 1, background: HAIR, margin: "22px 0 18px" }} />
           <div style={{ fontSize: 12, color: T.inkSoft, marginBottom: 8 }}>主题色</div>
           <div className="flex items-center flex-wrap" style={{ gap: 6, marginBottom: theme === entranceTheme() ? 22 : 10 }}>
@@ -6816,7 +6843,7 @@ export default function App({ account = {} }) {
           <TouchLayer
             target={scrollRef}
             effect={touchEffect(settings)}
-            map={touchMap(settings)}
+            describe={touchHow}
             api={touchApi}
             onBatch={(text) => sendHer({ kind: "text", text }, { now: true })}
           />

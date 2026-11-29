@@ -2,7 +2,7 @@
 // 设置存在 kfs2:settings 的 touch 里：{ on, effect, map }，跟着云端走。
 //   on      开没开。开着：对话页中间那一片聊天记录盖一层透明的，手指在上面是“摸”不是“滑”，停手两秒这一批自己发出去
 //   effect  画面：ripple 水纹（一圈圈往外散的淡光）、skin 皮肤（手指底下陷下去一小团影子）、none 不画
-//   map     说法：screen（整块屏幕就是他）、body（上半身：屏幕当成面对面的半身像）
+//   map     说法：screen（整块屏幕就是他）、body（上半身：屏幕当成面对面的半身像），或者说法库里自己写的那一套的编号（见 maps.js）
 export const TOUCH_EFFECTS = [
   { v: "ripple", t: "水纹" },
   { v: "skin", t: "皮肤" },
@@ -13,9 +13,12 @@ export const TOUCH_MAPS = [
   { v: "body", t: "上半身" },
 ];
 const one = (list, v, d) => (list.some((o) => o.v === v) ? v : d);
+// 能选的说法：内置两套，后面跟着说法库里的（lib：maps.js 的那一份；names：编号 → 名字）
+export const touchMapList = (lib, nameOf) => TOUCH_MAPS.concat(((lib && lib.maps) || []).map((m) => ({ v: m.id, t: nameOf(m) })));
 export const touchOn = (st) => !!(st && st.touch && st.touch.on);
 export const touchEffect = (st) => one(TOUCH_EFFECTS, st && st.touch && st.touch.effect, "skin");
-export const touchMap = (st) => one(TOUCH_MAPS, st && st.touch && st.touch.map, "screen");
+// 选的是说法库里的一套、那一套后来删了：照屏幕
+export const touchMap = (st, lib) => one(TOUCH_MAPS.concat(((lib && lib.maps) || []).map((m) => ({ v: m.id }))), st && st.touch && st.touch.map, "screen");
 // 停手多久算这一批摸完了（毫秒）
 export const TOUCH_PAUSE = 2000;
 

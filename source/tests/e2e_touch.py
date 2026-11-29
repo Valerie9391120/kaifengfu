@@ -5,6 +5,7 @@
 #   气泡里折成一小粒“几笔”，点开是译文（括号里那一行不摆）；历史对话那一行写“[触摸]”；
 #   画面：水纹、皮肤画得出东西，“不画”一个像素都不画；
 #   开着的时候照样能打字发话（手上攒着的那一批排在她的话前面）；那一层上不摆按钮，去设置里关：那一层没了。
+#   说法库：新写一套（空模板）存下、设置里多一粒、用它摸出来的话照它的句式；改坏了说第几行；导入文件；复制上半身；删了在用的那一套就回到屏幕。
 # 先在 source/ 里 npm run build:test，起好假 Supabase（8787）和测试网页（8080，用 tests/serve.py 起），再：python3 tests/e2e_touch.py
 import json, os, time
 from playwright.sync_api import sync_playwright
@@ -129,6 +130,76 @@ with sync_playwright() as p:
         page.locator(".kfs-touch-chip").nth(2).wait_for(timeout=6000)
         shot(page, "5_一起发")
         ok(True, "不画也照记照发")
+        time.sleep(3.0)
+
+        # ---------- 说法库：自己写、导入、改、删 ----------
+        def lib(): return json.loads(page.evaluate(KV, "kfs2:touch:maps") or '{"maps":[]}')["maps"]
+        def touch_set(): return settings(page).get("touch") or {}
+        open_panel(page); page.locator(".kfs-touch-set").scroll_into_view_if_needed()
+        chips = lambda: [t.strip() for t in page.locator(".kfs-touch-map button").all_inner_texts()]
+        ok(chips() == ["屏幕", "上半身", "说法库 ›"], f"“把屏幕当成”那一行：内置两套，后面一粒“说法库”（{chips()}）")
+        page.locator(".kfs-touch-lib").click(); page.get_by_text("内置的").wait_for(timeout=5000)
+        ok(page.get_by_text("还没有。点“新写一套”").count() == 1 and len(lib()) == 0, "说法库：自己的还空着")
+        page.locator(".kfs-tm-new").click(); time.sleep(0.4)
+        ta = page.locator(".kfs-tm-text")
+        tpl = ta.input_value()
+        ok(tpl.startswith("名字：后背") and "【部位】" in tpl and "【句式】" in tpl and "【特别】" in tpl, "新写一套：给一份空模板（后背），写法讲在里头")
+        shot(page, "6_新写一套")
+        ta.fill(tpl.replace("70 | 你的脊背", "20 | 你的脊背")); page.locator(".kfs-tm-save").click(); time.sleep(0.3)
+        err = page.locator(".kfs-tm-err").inner_text()
+        ok("行" in err and "从上到下" in err and len(lib()) == 0, f"改坏了：不存，说第几行、哪里不对（{err}）")
+        ta.fill(tpl); page.locator(".kfs-tm-save").click(); time.sleep(0.5)
+        L = lib()
+        ok(len(L) == 1 and L[0]["text"] == tpl and page.locator(".kfs-tm-row").count() == 1 and "后背" in page.locator(".kfs-tm-row").inner_text() and "存好了：后背" in page.locator(".kfs-tm-note").inner_text(), "存下了：说法库里多一套“后背”，存在 kfs2:touch:maps 里")
+        mid = L[0]["id"]
+        # 导入文件：上半身那份写法改个名字、把“碰了一下”换成“戳了一下”
+        page.locator(".kfs-tm-copy").click(); time.sleep(0.3)
+        body_text = ta.input_value()
+        ok(body_text.startswith("名字：上半身二") and "12 | 你的头顶 | 你{侧}边的头发" in body_text, "复制上半身：打开的是照这种写法写的上半身")
+        page.get_by_role("button", name="不改了").click(); time.sleep(0.3)
+        page.locator("input[type=file]").last.set_input_files({"name": "我的.txt", "mimeType": "text/plain", "buffer": body_text.replace("名字：上半身二", "名字：面对面").replace("碰了一下", "戳了一下").encode("utf-8")})
+        time.sleep(0.5)
+        ok(ta.input_value().startswith("名字：面对面") and page.locator(".kfs-tm-err").count() == 0, "导入文件：打开给她看，没毛病就没有红字")
+        page.locator(".kfs-tm-save").click(); time.sleep(0.5)
+        L = lib(); fid = [m["id"] for m in L if m["id"] != mid][0]
+        ok(len(L) == 2 and page.locator(".kfs-tm-row").count() == 2, "导入的也存下了：两套")
+        page.locator(f'.kfs-tm-row[data-id="{fid}"]').get_by_role("button", name="用这一套").click(); time.sleep(0.4)
+        ok(touch_set().get("map") == fid and "在用" in page.locator(f'.kfs-tm-row[data-id="{fid}"]').inner_text(), "用这一套：设置里记下，这一行写着“在用”")
+        shot(page, "7_说法库")
+        page.get_by_role("button", name="关闭").click(); time.sleep(0.5)   # 关掉说法库：回到“头像与设置”
+        page.locator(".kfs-touch-set").scroll_into_view_if_needed()
+        ok(chips() == ["屏幕", "上半身", "后背", "面对面", "说法库 ›"] and page.locator(".kfs-touch-map button[aria-pressed=true]").inner_text().strip() == "面对面", f"关掉说法库回到设置：那一行多了两粒，亮着的是“面对面”（{chips()}）")
+        pick(page, "触感空间的画面", "皮肤")
+        close_panel(page); page.locator(".kfs-touch").wait_for(timeout=5000); time.sleep(0.3)
+        page.mouse.move(x0 + w * 0.5, y0 + h * 0.17); page.mouse.down(); time.sleep(0.08); page.mouse.up()
+        page.locator(".kfs-touch-chip").nth(3).wait_for(timeout=6000)
+        mine = [m["text"] for m in chat_of(page)[1] if m["role"] == "her"][-1]
+        ok("指尖轻轻地戳了一下你的额头" in mine, f"用自己写的那一套摸：照它的句式说（{mine.splitlines()[2][:30]}）")
+        page.get_by_text("第二条").nth(4).wait_for(timeout=25000); time.sleep(1.5)
+        # 换成“后背”（不照镜子、有【特别】）：在脊背上上下来回
+        open_panel(page); page.locator(".kfs-touch-set").scroll_into_view_if_needed()
+        pick(page, "触感空间的说法", "后背")
+        close_panel(page); page.locator(".kfs-touch").wait_for(timeout=5000); time.sleep(0.3)
+        page.mouse.move(x0 + w * 0.5, y0 + h * 0.5); page.mouse.down()
+        for k in range(3):
+            for i in range(1, 9): page.mouse.move(x0 + w * 0.5, y0 + h * (0.5 + 0.12 * i / 8 * (1 if k % 2 == 0 else -1) + (0.12 if k % 2 else 0))); time.sleep(0.02)
+        page.mouse.up()
+        page.locator(".kfs-touch-chip").nth(4).wait_for(timeout=6000)
+        mine = [m["text"] for m in chat_of(page)[1] if m["role"] == "her"][-1]
+        ok("顺着你的脊背" in mine and "上下捋了" in mine, f"【特别】里那一句：在脊背上上下来回（{mine.splitlines()[2][:30]}）")
+        page.get_by_text("第二条").nth(5).wait_for(timeout=25000); time.sleep(1.5)
+        # 删了在用的那一套：回到屏幕
+        open_panel(page); page.locator(".kfs-touch-set").scroll_into_view_if_needed()
+        page.locator(".kfs-touch-lib").click(); page.get_by_text("内置的").wait_for(timeout=5000)
+        row = page.locator(f'.kfs-tm-row[data-id="{mid}"]')
+        row.get_by_role("button", name="删", exact=True).click(); time.sleep(0.2)
+        ok(len(lib()) == 2 and row.get_by_role("button", name="真的删").count() == 1, "删：先问一声")
+        row.get_by_role("button", name="真的删").click(); time.sleep(0.5)
+        ok(len(lib()) == 1 and page.locator(".kfs-tm-row").count() == 1, "真的删：没了")
+        page.get_by_role("button", name="关闭").click(); time.sleep(0.5)
+        page.locator(".kfs-touch-set").scroll_into_view_if_needed()
+        ok(chips() == ["屏幕", "上半身", "面对面", "说法库 ›"] and page.locator(".kfs-touch-map button[aria-pressed=true]").inner_text().strip() == "屏幕", "删了在用的那一套：那一行亮着的回到“屏幕”")
+        close_panel(page)
         ok(not errors, f"页面没报错（{errors[:2]}）")
     finally:
         browser.close()

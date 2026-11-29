@@ -8,11 +8,14 @@ import { TOUCH_PAUSE } from "./parts.js";
 // 这一层上不摆任何按钮：要关，去设置里把开关关掉。
 // target：聊天记录那一片（.kfs-chat-scroll）的 ref；这一层和它是同一个盒子里的兄弟，位置照它的 offsetTop 那几样摆
 // api：外面留着的一个 ref，里头放 take()：把手上攒着还没发的那一批译文拿走（没有就是 null）
-export function TouchLayer({ target, effect, map, onBatch, api }) {
+// describe：眼下选的那套说法（maps.js 的 describerOf 给的函数）
+export function TouchLayer({ target, effect, describe, onBatch, api }) {
   const canvasRef = useRef(null);
   const surf = useRef(null);
   const cb = useRef(onBatch);
   cb.current = onBatch;
+  const how = useRef(describe);
+  how.current = describe;
   const [box, setBox] = useState(null);
   useLayoutEffect(() => {
     const el = target.current;
@@ -32,7 +35,7 @@ export function TouchLayer({ target, effect, map, onBatch, api }) {
   }, [target]);
   useEffect(() => {
     if (!canvasRef.current) return undefined;
-    const s = createSurface(canvasRef.current, { effect, map, pause: TOUCH_PAUSE, onBatch: (text) => cb.current && cb.current(text) });
+    const s = createSurface(canvasRef.current, { effect, describe: (strokes, f) => how.current(strokes, f), pause: TOUCH_PAUSE, onBatch: (text) => cb.current && cb.current(text) });
     surf.current = s;
     if (api) api.current = { take: () => s.flush(true) };
     return () => {
@@ -46,9 +49,6 @@ export function TouchLayer({ target, effect, map, onBatch, api }) {
   useEffect(() => {
     if (surf.current) surf.current.setEffect(effect);
   }, [effect]);
-  useEffect(() => {
-    if (surf.current) surf.current.setMap(map);
-  }, [map]);
   if (!box) return null;
   return (
     <div className="kfs-touch absolute" style={{ top: box.t, left: box.l, width: box.w, height: box.h, zIndex: 11 }}>

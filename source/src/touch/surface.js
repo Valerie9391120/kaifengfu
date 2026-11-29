@@ -9,7 +9,6 @@
 //   皮肤：手指底下陷下去一小团影子，被手指稍微拖着走，松手弹回、晃两下；按久了透一点暖色
 //   不画：什么都不画，只记
 // 只在有东西在动的时候跑，静下来擦干净、一帧都不画。
-import { describe } from "./translate.js";
 
 const MAX_DROPS = 40, MAX_F = 5;
 const ramp = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -23,9 +22,9 @@ export function pressureOf(e) {
 }
 
 // canvas：盖在聊天记录上的那张透明画布（大小由外面的 CSS 定）
-// opt：{ effect, map, pause（毫秒；null 是不自动结束）, haptics, onBatch(text, strokes) }
+// opt：{ effect, describe(strokes, { w, h }) → 译文（眼下选的那套说法，见 maps.js 的 describerOf）, pause（毫秒；null 是不自动结束）, haptics, onBatch(text, strokes) }
 export function createSurface(canvas, opt = {}) {
-  let effect = opt.effect || "skin", map = opt.map || "screen";
+  let effect = opt.effect || "skin", describe = opt.describe;
   const pause = opt.pause === undefined ? 2000 : opt.pause;
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const buzz = (ms) => { if (opt.haptics === false) return; try { navigator.vibrate && navigator.vibrate(ms); } catch (_) {} };
@@ -118,7 +117,7 @@ export function createSurface(canvas, opt = {}) {
     if (!strokes.length) return null;
     for (const f of fingers.values()) f.stroke.end = f.stroke.samples[f.stroke.samples.length - 1].t; // 还按着的那一笔截到这一刻
     const batch = strokes; strokes = [];
-    const text = describe(batch, { w: W, h: H }, map);
+    const text = describe(batch, { w: W, h: H });
     if (!quiet && opt.onBatch) opt.onBatch(text, batch);
     return text;
   }
@@ -163,7 +162,7 @@ export function createSurface(canvas, opt = {}) {
 
   return {
     setEffect(e) { effect = e; drops.length = 0; dropHead = 0; slots.length = 0; wake(); },
-    setMap(m) { map = m; },
+    setDescribe(fn) { describe = fn; },
     flush,
     destroy() {
       alive = false; clearTimeout(timer); if (ro) ro.disconnect();

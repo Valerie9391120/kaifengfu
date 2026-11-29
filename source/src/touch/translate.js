@@ -3,7 +3,7 @@
 //
 // 触感空间 · 翻译：把一批触摸翻译成像身体感觉一样的一段话。
 // 从 sibylsea-hub/touch-space 的 translate.js 搬来（许可证全文见仓库里的 source/licenses/touch-space-LICENSE.md，
-// 只许非商用）。改了两处：写成 ES 模块；只留“屏幕”“上半身”两套说法。规则、措辞没动。
+// 只许非商用）。改了两处：写成 ES 模块（几样小零件也交出去，maps.js 里自己写的说法照同一套规则算）；只留“屏幕”“上半身”两套说法。规则、措辞没动。
 //
 // 输入：strokes = [{ samples: [{x, y, t, p}], start, end, ended }]
 //   一笔 = 一根手指从按下到抬起。x/y 是在触摸区域里的坐标（px），t 是秒，p 是轻重 0–1。
@@ -11,18 +11,18 @@
 // 说法：map = 'screen'（整块屏幕就是他）或 'body'（上半身：屏幕当成面对面的半身像，左右照镜子）
 // 输出：<touch strokes="n" span="…s"> … </touch> 包好的一段文字。
 
-const reach = (s) => { const o = s[0]; return Math.max(...s.map((q) => Math.hypot(q.x - o.x, q.y - o.y))); };
-const lengthOf = (s) => { let l = 0; for (let i = 1; i < s.length; i++) l += Math.hypot(s[i].x - s[i - 1].x, s[i].y - s[i - 1].y); return l; };
+export const reach = (s) => { const o = s[0]; return Math.max(...s.map((q) => Math.hypot(q.x - o.x, q.y - o.y))); };
+export const lengthOf = (s) => { let l = 0; for (let i = 1; i < s.length; i++) l += Math.hypot(s[i].x - s[i - 1].x, s[i].y - s[i - 1].y); return l; };
 // 轻重四档：取这一笔最重的那一刻
 export const weight = (p) => (p < 0.2 ? "很轻" : p < 0.45 ? "轻轻" : p < 0.7 ? "稍稍用力" : "用力");
-const seconds = (t) => (t < 1 ? "一小会儿" : t < 2.5 ? "一两秒" : `${Math.round(t)}秒`);
+export const seconds = (t) => (t < 1 ? "一小会儿" : t < 2.5 ? "一两秒" : `${Math.round(t)}秒`);
 const CN = ["零", "一", "两", "三", "四", "五", "六", "七", "八", "九", "十"];
-const count = (n) => (n <= 10 ? CN[n] : String(n));
+export const count = (n) => (n <= 10 ? CN[n] : String(n));
 // 点：几乎没动（< 12）且很短（< 0.35 秒）
-const isTap = (s) => !s.continued && reach(s.samples) < 12 && s.end - s.start < 0.35;
+export const isTap = (s) => !s.continued && reach(s.samples) < 12 && s.end - s.start < 0.35;
 
 // 轻重的变化：开头三分之一和结尾三分之一比
-function trend(s) {
+export function trend(s) {
   const v = s.map((q) => q.p);
   if (v.length < 6) return "";
   const third = Math.floor(v.length / 3), avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
@@ -55,7 +55,7 @@ export function place(p, f, map) {
 }
 
 // 8 个方向；身体版左右照镜子
-function direction(a, b, map) {
+export function direction(a, b, map) {
   const ang = (Math.atan2(-(b.y - a.y), b.x - a.x) * 180) / Math.PI;
   const names = map !== "screen"
     ? ["往你的左边", "往你的左上", "往上", "往你的右上", "往你的右边", "往你的右下", "往下", "往你的左下"]

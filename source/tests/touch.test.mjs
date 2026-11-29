@@ -3,6 +3,8 @@
 import { describe, place, weight } from "../src/touch/translate.js";
 import { splitTouch, touchBrief, touchOn, touchEffect, touchMap } from "../src/touch/parts.js";
 import { makeTitle, makePreview } from "../src/chat/overview.js";
+import { BODY_TEXT, TEMPLATE_TEXT, MAP_MAX, parseMap, placeIn, describeWith, readMaps, packMaps, putMap, dropMap, mapName, describerOf, emptyMaps } from "../src/touch/maps.js";
+import { touchMapList } from "../src/touch/parts.js";
 
 let passed = 0, failed = 0;
 const ok = (c, m) => { if (c) passed++; else { failed++; console.log("FAIL:", m); } };
@@ -48,6 +50,72 @@ ok(makePreview([{ role: "her", kind: "text", text: block }]) === "[触摸]" && m
 ok(!touchOn({}) && !touchOn({ touch: { on: false } }) && touchOn({ touch: { on: true } }), "开没开");
 ok(touchEffect({}) === "skin" && touchMap({}) === "screen" && touchEffect({ touch: { effect: "ripple" } }) === "ripple" && touchEffect({ touch: { effect: "none" } }) === "none" && touchMap({ touch: { map: "body" } }) === "body", "画面默认皮肤、说法默认屏幕；存了的照存的");
 ok(touchEffect({ touch: { effect: "x" } }) === "skin" && touchMap({ touch: { map: "lower" } }) === "screen", "认不得的值：照默认");
+
+// ---------- 说法库：自己写的那几套（maps.js） ----------
+const B = parseMap(BODY_TEXT);
+ok(B.ok && B.def.name === "上半身" && B.def.mirror && B.def.rows.length === 8, "内置上半身照说法库的写法写出来：读得进来");
+{
+  // 照它算出来的跟内置的一字不差：一批编的触摸（点、贴、划、画圈、来回、几指）挨个比
+  let seed = 11, same = 0, n = 0;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pt = () => [rnd() * 400 - 20, rnd() * 640 - 20];
+  for (let c = 0; c < 600; c++) {
+    const list = []; let t0 = 0;
+    for (let j = 0, k = 1 + Math.floor(rnd() * 4); j < k; j++) {
+      const kind = Math.floor(rnd() * 5), dt = 0.01 + rnd() * 0.08, p = rnd(); let pts;
+      if (kind === 0) pts = [pt()];
+      else if (kind === 1) { const a = pt(); pts = Array.from({ length: 3 + Math.floor(rnd() * 30) }, () => [a[0] + rnd() * 3, a[1] + rnd() * 3]); }
+      else if (kind === 2) pts = line(pt(), pt(), 4 + Math.floor(rnd() * 30));
+      else if (kind === 3) { const a = pt(), R = 20 + rnd() * 80; pts = Array.from({ length: 30 }, (_, i) => [a[0] + R * Math.cos((i / 29) * 6.283), a[1] + R * Math.sin((i / 29) * 6.283)]); }
+      else { const a = pt(), b = pt(); pts = [...line(a, b, 10), ...line(b, a, 10), ...line(a, b, 10)]; }
+      list.push(st(pts, t0, dt, p)); t0 = Math.max(0, t0 + (rnd() < 0.3 ? -0.2 : rnd() * 3) + (pts.length - 1) * dt);
+    }
+    n++; if (describe(list, F, "body") === describeWith(B.def, list, F)) same++;
+  }
+  ok(same === n, `照这种写法写的上半身，算出来的跟内置的一字不差（${same}/${n}）`);
+}
+const TPL = parseMap(TEMPLATE_TEXT);
+ok(TPL.ok && TPL.def.name === "后背" && !TPL.def.mirror && TPL.def.specials.length === 1, "“新写一套”给的空模板：读得进来");
+ok(placeIn(TPL.def, { x: 180, y: 200 }, F) === "你的两肩之间" && placeIn(TPL.def, { x: 100, y: 200 }, F) === "你的左肩胛" && placeIn(TPL.def, { x: 20, y: 200 }, F) === "你的左肩头" && placeIn(TPL.def, { x: 340, y: 200 }, F) === "你的右肩头", "一行分三格（@ 22, 62）；不照镜子：屏幕左边就是左");
+ok(placeIn(B.def, { x: 40, y: 150 }, F) === "你的右脸颊" && placeIn(TPL.def, { x: 600, y: 200 }, F) === "你身边的空处", "照镜子：屏幕左边是右；摸到外头");
+t = describeWith(TPL.def, [st([[180, 300], [181, 301]], 0, 1.2)], F);
+ok(body(t) === "手心轻轻地贴在你的脊背，贴了一两秒。" && t.split("\n")[1] === "（她在摸你。）", "照模板的句式说：手心贴在脊背");
+t = describeWith(TPL.def, [st([...line([180, 300], [182, 400], 10), ...line([182, 400], [180, 300], 10), ...line([180, 300], [182, 400], 10)], 0, 0.05)], F);
+ok(body(t) === "顺着你的脊背轻轻地慢慢上下捋了两下。", `【特别】上下来回：带着次数、快慢（${body(t)}）`);
+t = describeWith(TPL.def, [st([...line([60, 500], [300, 502], 10), ...line([300, 502], [60, 500], 10), ...line([60, 500], [300, 502], 10)], 0, 0.05)], F);
+ok(body(t).includes("来回摩挲"), "横着来回的、不在那几处的：照平常的“来回”");
+{
+  const withUp = TEMPLATE_TEXT + "往下 @ 你的后颈、你的两肩之间、你的脊背、你的后腰：手心{轻重}地顺着脊梁{快慢}往下抚\n往上到 你的后颈 @ 你的后颈、你的两肩之间、你的脊背：手心{轻重}地顺着脊梁{快慢}抚回后颈\n往上 @ 你的两肩之间、你的脊背、你的后腰：手心{轻重}地顺着脊梁{快慢}往上抚\n";
+  const U = parseMap(withUp);
+  ok(U.ok && U.def.specials.length === 4, "【特别】里的往上、往下、往上到：读得进来");
+  ok(body(describeWith(U.def, [st(line([180, 130], [182, 520]))], F)) === "手心轻轻地顺着脊梁往下抚。" && body(describeWith(U.def, [st(line([180, 400], [182, 130]))], F)) === "手心轻轻地顺着脊梁抚回后颈。" && body(describeWith(U.def, [st(line([180, 520], [182, 300]))], F)) === "手心轻轻地顺着脊梁慢慢往上抚。", "竖着从一处划到另一处：往下、往上到某处（先认这一条）、往上");
+  ok(body(describeWith(U.def, [st(line([60, 300], [300, 300]))], F)) === "手心轻轻地从你的左背抚到你的右背。", "横着划的不算：照平常的“抚过”");
+}
+// 写得不对：说第几行、哪里不对
+const errOf = (text) => { const r = parseMap(text); return r.ok ? "" : `${r.line}:${r.msg}`; };
+ok(errOf("开头：x\n【部位】\n100 | a | b\n").startsWith("1:头上写一行“名字"), "没写名字");
+ok(errOf(BODY_TEXT.replace("21 | 你的额头", "9 | 你的额头")).startsWith("10:要从上到下写"), "部位的数没从小到大：说第几行");
+ok(errOf(BODY_TEXT.replace("100 | 你的肚子", "95 | 你的肚子")).includes("最后一行要写到 100"), "最后一行没到 100");
+ok(errOf(BODY_TEXT.replace("点一下：", "戳一下：")).startsWith("19:句式的名字只有这些"), "句式的名字写错了");
+ok(errOf(BODY_TEXT.replace(/连点：.*\n/, "")).includes("还缺一条“连点”"), "句式缺一条");
+ok(errOf(BODY_TEXT + "【特别】\n上下来回 @ 你的后背：x{几}\n").includes("【部位】里没有“你的后背”"), "【特别】里提到的部位得是有的");
+ok(errOf(BODY_TEXT.replace("12 | 你的头顶 | 你{侧}边的头发", "12 | a | b | c")).includes("用 @ 写清楚"), "分三格没写 @");
+ok(errOf(BODY_TEXT.replace("左右：照镜子", "左右：随便")).startsWith("3:“左右”只能写"), "左右写错了");
+ok(errOf("x".repeat(7000)).includes("太长了"), "太长");
+// 存、读、删
+let lib = emptyMaps;
+let r1 = putMap(lib, "", TEMPLATE_TEXT);
+ok(r1.ok && r1.name === "后背" && r1.lib.maps.length === 1 && /^m/.test(r1.id), "新添一套");
+lib = r1.lib;
+const r2 = putMap(lib, r1.id, TEMPLATE_TEXT.replace("名字：后背", "名字：背"));
+ok(r2.ok && r2.lib.maps.length === 1 && r2.id === r1.id && mapName(r2.lib.maps[0]) === "背", "改一套：还是那一套，名字照里头写的");
+ok(!putMap(lib, "", "乱写").ok && putMap(lib, "", "乱写").line === 1, "写得不对的不存");
+ok(JSON.stringify(readMaps(packMaps(lib))) === JSON.stringify(lib) && readMaps("坏的").maps.length === 0 && readMaps(null).maps.length === 0, "存进去、读出来是同一份；读不出来的当空的");
+{ let big = emptyMaps; for (let i = 0; i < MAP_MAX; i++) big = putMap(big, "", TEMPLATE_TEXT).lib; ok(!putMap(big, "", TEMPLATE_TEXT).ok && big.maps.length === MAP_MAX, `最多 ${MAP_MAX} 套`); }
+ok(touchMap({ touch: { map: r1.id } }, lib) === r1.id && touchMap({ touch: { map: r1.id } }, dropMap(lib, r1.id)) === "screen" && touchMap({ touch: { map: r1.id } }) === "screen", "设置里选着自己写的那一套；那一套删了：照屏幕");
+ok(touchMapList(lib, mapName).map((o) => o.t).join("、") === "屏幕、上半身、后背", "能选的：内置两套，后面跟着自己写的");
+const one = [st([[180, 300], [181, 301]], 0, 1.2)];
+ok(describerOf(r1.id, lib)(one, F).includes("手心轻轻地贴在你的脊背") && describerOf("body", lib)(one, F) === describe(one, F, "body") && describerOf("没有的", lib)(one, F) === describe(one, F, "screen") && describerOf(r1.id, { v: 1, maps: [{ id: r1.id, text: "坏了" }] })(one, F) === describe(one, F, "screen"), "翻译用哪一套：自己写的、内置的；没了、写坏了的照屏幕");
 
 console.log(`通过 ${passed}  失败 ${failed}`);
 process.exit(failed ? 1 : 0);
