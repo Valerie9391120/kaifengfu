@@ -21,14 +21,15 @@ import { settleAvatarItems } from "./reply.js";
 
 export const HIS_BOOK_KEY = "kfs2:hisbook";
 export const hisPicKey = (id) => `${HIS_BOOK_KEY}:${id}`;
-export const HIS_BOOK_MAX = 30; // 最多几张（同她那本）
+export const HIS_BOOK_MAX = 1000; // 她 11 月 29 日说不设上限（原来是 30）；这个数只防单子坏了以后没完没了
 export const HIS_LABEL_MAX = 12; // 名字最多几个字（同她那本）
 export const DESC_MAX = 100; // 画面、氛围各最多这么多字（写给他的要求里是六十、四十；她自己改的时候放宽到这个数）
 
-// ---- 提示词（都是她 11 月 18 日过目、改定的，一个字别动；要动先把前后对照给她看）----
-// 名帖里【你的头像】那一段。册子里有带描述的图：
-export const HIS_RULE = "想换头像吗？在回复里单独一行写 [AVATAR:头像册里的名字]。换好之后，对话里会出现一行提示，下一轮你会看到新头像图片。";
-export const HIS_INDEX_HEAD = "你的头像册（名字｜画面｜氛围）：";
+// ---- 提示词（她过目、改定的，一个字别动；要动先把前后对照给她看）----
+// 名帖里【你的头像】那一段。册子里有带描述的图。
+// 11 月 29 日她定的：册子不再一张一张抄在名帖里（原来后面跟着“你的头像册（名字｜画面｜氛围）：”和一行一张），
+// 只说有这么一本，想换了自己翻整本（book_look，见 bookTools.js）。头尾两句是她 11 月 18 日改定的原话，中间那一句是这回添的
+export const HIS_RULE = "想换头像吗？她给你攒了一本头像册，平时不抄在这里：想换的时候先用 book_look 翻一遍（book 写 avatars），每张有名字、画面、氛围。挑中了，在回复里单独一行写 [AVATAR:头像册里的名字]。换好之后，对话里会出现一行提示，下一轮你会看到新头像图片。";
 // 册子里一张带描述的都没有：
 export const HIS_EMPTY = "头像从头像册里挑，眼下册子里还没有图，等放进来了再换。";
 // 叫他看着图写描述的那一回，跟在名帖后面的那段要求
@@ -152,9 +153,7 @@ export function parseDesc(text) {
 
 // 名帖里【你的头像】那一段的字（小标题不在里头）
 export function hisSection(list) {
-  const rows = pickable(list);
-  if (!rows.length) return HIS_EMPTY;
-  return `${HIS_RULE}\n\n${HIS_INDEX_HEAD}\n${rows.map((e) => `${e.label}｜画面：${e.look}｜氛围：${e.mood || "无"}`).join("\n")}`;
+  return pickable(list).length ? HIS_RULE : HIS_EMPTY;
 }
 
 // ---- 头像本身 ----

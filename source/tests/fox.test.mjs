@@ -728,8 +728,8 @@ const at = (h, m = 0, d = 20) => new Date(2026, 9, d, h, m, 0, 0).getTime();
     const sys0 = cl.bodies[0].system[0].text;
     const him0 = bb.puts[0].rows.find((r) => r.role === "him");
     const avIt = him0.items.find((it) => it.type === "avatar");
-    ok(sys0.includes("【你的头像】\n想换头像吗？在回复里单独一行写 [AVATAR:头像册里的名字]。") && sys0.includes("\n雪地小狐｜画面：白色小狐趴在雪地里｜氛围：安静\n") && !sys0.includes("没描述的｜") && !sys0.includes("从下面的表情包索引里挑"),
-      "醒着的时候寄的名帖：【你的头像】是头像册那一段，只列有描述的（同手机那头）");
+    ok(sys0.includes("【你的头像】\n想换头像吗？她给你攒了一本头像册，平时不抄在这里：想换的时候先用 book_look 翻一遍（book 写 avatars）") && sys0.includes("在回复里单独一行写 [AVATAR:头像册里的名字]。") && !sys0.includes("雪地小狐｜") && !sys0.includes("没描述的｜") && !sys0.includes("从下面的表情包索引里挑") && (cl.bodies[0].tools || []).some((t) => t.name === "book_look"),
+      "醒着的时候寄的名帖：【你的头像】只说有一本头像册、想换了去翻，册子不抄在名帖里；翻库那一样带着（同手机那头）");
     ok(bb.newAvatar && bb.newAvatar.type === "book" && bb.newAvatar.id === "hb1" && bb.newAvatar.label === "雪地小狐" && bb.newAvatar.data === PIC_A && him0.items.filter((it) => it.type === "avatar").length === 1
       && avIt.file === "雪地小狐" && avIt.pic === "hb1" && avIt.data === PIC_A && avIt.prev.type === "meme" && avIt.prev.file === "fox_reading_book.jpg",
       "他醒着写 [AVATAR:名字]：换成头像册里的那一张（带着图）；没描述的、表情包的文件名不认；换之前那张记着");

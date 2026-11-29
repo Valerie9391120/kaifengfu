@@ -10,9 +10,18 @@ MEME_DATA.forEach((m) => {
 export const RAW_BASE =
   "https://raw.githubusercontent.com/Valerie9391120/meme-library/main/";
 
+// 她在开封府里自己添的表情包（见 memeBook.js）：图存在存档里（kfs2:memes:<编号>），开机取出来记在这张表上，
+// 画面上哪儿要这张图（面板、气泡、管理页）都照 memeSrc 拿。表是这一份包里共用的，App.jsx 取到一张填一张
+const PICS = {};
+export const setMemePic = (file, data) => {
+  if (typeof data === "string" && data.startsWith("data:image/")) PICS[file] = data;
+  else delete PICS[file];
+};
+export const memePic = (file) => PICS[file] || null;
+
 export function memeSrc(file) {
   const m = MEME_MAP[file];
-  return m ? `data:${m.mime};base64,${m.b64}` : RAW_BASE + file;
+  return m ? `data:${m.mime};base64,${m.b64}` : PICS[file] || RAW_BASE + file;
 }
 
 // ---------- README解析（部署后用来同步新表情包） ----------

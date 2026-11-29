@@ -859,12 +859,16 @@ api = build(memeChat);
 const labels = texts(api).filter((t) => t.startsWith("[她发了一张表情包"));
 ok(imgCount(api) === 30 && labels.length === 70 && api[0].content.filter((b) => b.type === "image").length === 0 && api[api.length - 2].content.some((b) => b.type === "image"),
   "七十张表情包：最老的四十张不带图，那句“她发了一张表情包：名字”一句不少；新的三十张照带");
-// 那一句写的是名字和它在表情包库里的文件名（卿卿 10 月 13 日定的）；库里查不到的只写文件名
+// 那一句写的是名字和图上的字（11 月 29 日表情包库搬进开封府、名帖里只列名字以后换回来的；10 月 13 日到那天是“名字（表情包库里的 文件名）”）；库里查不到的只说发了一张
 const libLookup = (f) => MEME_DATA.find((x) => x.file === f) || null;
 const named = texts(buildMessages([meme(memeFile), him("哈"), meme("not_in_library.jpg"), him("哈")], AV, libLookup, noLookup, noLookup, noLookup, {}).messages);
-ok(named.includes(`[她发了一张表情包：${MEME_DATA[0].name}（表情包库里的 ${memeFile}）]`) && !named.some((t) => t.includes("图上写着")),
-  `表情包那一句：名字，括号里是表情包库里的文件名，不再写图上的字（${named.find((t) => t.startsWith("[她发了一张表情包："))}）`);
-ok(named.includes("[她发了一张表情包（表情包库里的 not_in_library.jpg）]"), "库里查不到名字的表情包：只写文件名");
+ok(named.includes(`[她发了一张表情包：${MEME_DATA[0].name}，图上写着“${MEME_DATA[0].text}”]`) && !named.some((t) => t.includes("表情包库里的") || t.includes(memeFile)),
+  `表情包那一句：名字，图上写着什么，不带文件名（${named.find((t) => t.startsWith("[她发了一张表情包："))}）`);
+ok(named.includes("[她发了一张表情包]") && !named.some((t) => t.includes("not_in_library")), "库里查不到的表情包：只说发了一张，不写编号");
+// 他自己发过的表情包：寄回去的时候 [MEME:编号] 写成 [MEME:名字]（他眼前的单子只有名字）；库里叫不出名字的原样
+const hisMemes = buildMessages([her("发一张"), { ...him("x"), raw: `给你\n[MEME:${memeFile}]\n[MEME:not_in_library.jpg]` }, her("哈")], AV, libLookup, noLookup, noLookup, noLookup, {}).messages;
+const hisSaid = hisMemes.filter((m) => m.role === "assistant").map((m) => m.content.map((b) => b.text || "").join("")).join("\n");
+ok(hisSaid.includes(`[MEME:${MEME_DATA[0].name}]`) && !hisSaid.includes(memeFile) && hisSaid.includes("[MEME:not_in_library.jpg]"), `他发过的表情包写成名字（${hisSaid}）`);
 seq = 0;
 const photoChat = [];
 for (let i = 0; i < 40; i++) photoChat.push(photo("ph" + i), him("好看"));

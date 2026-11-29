@@ -1,4 +1,5 @@
 import { hisSection } from "../hisBook.js";
+import { MEME_RULE, memeSection } from "../memeBook.js";
 import { HIS_NAME, NAME_PLACEHOLDER } from "../names.js";
 import { DOC_NAME_PLACEHOLDER } from "../docs.js";
 import { dayNumber, nextAnniv, nowString } from "../days.js";
@@ -79,7 +80,9 @@ export function buildSystem({ now, memeList, hisAvatarName, memDocs = [], mcpNam
   const a = nextAnniv(now);
   const annivLine = a.days === 0 ? `今天是你们的${a.name}纪念日。` : `离你们的${a.name}纪念日还有${a.days}天。`;
   const myFace = hisAvatarName || "默认的“炅”字";
-  const memeIndex = memeList.map((m) => `${m.file}｜${m.name}｜图上文字：${m.text || "无"}｜${m.tone || ""}`).join("\n");
+  // 表情包库：名帖里只列名字，图上文字、适用情绪他要用的时候自己翻（book_look，见 ../bookTools.js；她 11 月 29 日定的“折中”）。
+  // 原来是一张一行全抄在这儿（文件名｜名字｜图上文字｜适用情绪），他照文件名发
+  const memeIndex = memeSection(memeList);
   const docs = memDocs.slice().sort((x, y) => (y.name.includes("名帖") ? 1 : 0) - (x.name.includes("名帖") ? 1 : 0));
   const memBlock = docs.length
     ? `【记忆库】
@@ -95,7 +98,7 @@ ${docs.map((d) => `\n《${d.name}》\n${d.content}`).join("\n")}
   const formatRules = [
     thoughts ? THOUGHT_RULE : "",
     `${thoughts ? "然后是给她的话" : "给她的话"}。可以像发消息一样分成几条，每条之间单独一行写 [SPLIT]。分不分、分几条，你自己决定：一句话的事就一条；想先接住再补一句，或者连着说几句，就分条。每条都像真的在发消息，别太长。`,
-    `想发表情包就单独一行写 [MEME:文件名]，它会单独显示成一条。只能用下面索引里的文件名，宁缺毋滥，不是每次都要发。`,
+    MEME_RULE,
     `她要一份能存下来的东西（整理笔记、列清单、写成文的东西、把她发来的文档改好交回去）时，用文档块交给她：单独一行写 [DOC:${DOC_NAME_PLACEHOLDER}]，下面写正文，用 Markdown，写完单独一行写 [/DOC]。它会显示成一张文档卡片，她点开能看，能存进手机。文件名你来起，要短，以 .md 结尾。一次回复最多交一份，文档块外面照常跟她说话。文档块里的字也算在这一回的字数里，放不下就先交一部分，告诉她还有。她没要文档的时候不用文档块。`,
     ASK_RULE,
     voice ? VOICE_RULE : "",
@@ -139,7 +142,6 @@ ${diary ? DIARY_SECTION + "\n\n" : ""}${room ? room + "\n\n" : ""}${luofu ? luof
 每次回复都按这个顺序：
 ${formatRules}
 
-表情包索引（文件名｜名字｜图上文字｜适用情绪）：
 ${memeIndex}`;
 
   const tools = mcpNames.length ? `\n她给你接了这些工具：${mcpNames.join("、")}。要查资料、看文件的时候再用，平时聊天用不着。` : "";

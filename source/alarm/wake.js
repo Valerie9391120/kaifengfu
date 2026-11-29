@@ -21,7 +21,9 @@ import { parseReply } from "../src/reply.js";
 import { loadHisBook, settleHisAvatar, hisAvatarOk } from "../src/hisBook.js";
 import { DIARY_TOOLS, DIARY_NAMES, DIARY_KEY, isDiaryCall, runDiaryCalls, toolCallsOf } from "../src/diaryTools.js";
 import { tyReader } from "../src/tongye/host.js";
-import { MEME_DATA, MEME_MAP, RAW_BASE, newMemesFrom, parseReadme } from "../src/memes.js";
+import { MEME_DATA, RAW_BASE, newMemesFrom, parseReadme } from "../src/memes.js";
+import { MEME_BOOK_KEY, memePicKey, isOwnMeme, readMemeBook, withExtras, lookupMeme, settleMemes } from "../src/memeBook.js";
+import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "../src/bookTools.js";
 import { DEFAULT_MODEL, windowOf, costOf, usageKey } from "../src/models.js";
 import { RECAP_KEY, normRecaps, tierOf, roomFor } from "../src/recap.js";
 import { replyRoom, DOC_KEY } from "../src/docs.js";
@@ -148,6 +150,8 @@ export async function gather(store, extras = []) {
   const avatars = { her: ah, him: hisAvatarOk(am) ? am : HIS_DEFAULT };
   // 他的头像册（见 src/hisBook.js）：名帖里【你的头像】那一段照它拼，他醒着换头像也只认里头有描述的那几张（同手机那头）
   const hisBook = await loadHisBook((k) => store.get(k));
+  // 表情包库（见 src/memeBook.js）：她在开封府里添的、删的、排的都在存档里；没存过就是烤进来的那一批。仓库 README 里新认的照旧接在后面（同手机那头）
+  const memeBook = memeBookOf(await store.get(MEME_BOOK_KEY), extras);
   const memindex = parse(await store.get("kfs2:memindex"), []) || [];
   const memDocs = [];
   for (const f of memindex) {
@@ -168,7 +172,7 @@ export async function gather(store, extras = []) {
   const wakes = marks.map((m) => m.ts || 0).sort((a, b) => a - b);
   const capWakes = marks.filter((m) => !(m.go && m.go.how === "task")).map((m) => m.ts || 0).sort((a, b) => a - b);
   const tasks = await tasksOf(store);
-  return { settings, names, avatars, hisBook, memDocs, index, fox, recaps, read, herLast, herChat, wakes, capWakes, mark: lastMark(fox), tasks, extras };
+  return { settings, names, avatars, hisBook, memeBook, memDocs, index, fox, recaps, read, herLast, herChat, wakes, capWakes, mark: lastMark(fox), tasks, extras };
 }
 
 // 那段对话里她发过的照片、文档：全文另存着，打包之前取出来（同手机那头的 loadImagesFor、loadDocsFor）
@@ -197,7 +201,11 @@ async function attachmentsOf(store, msgs) {
 }
 
 const mcpsOf = (st) => (st.mcps || []).filter((m) => m && m.enabled && m.url);
-const lookupOf = (ctx) => (file) => MEME_MAP[file] || (ctx.extras || []).find((m) => m.file === file) || null;
+const BAKED_MEMES = MEME_DATA.map((m) => ({ file: m.file, name: m.name, text: m.text, tone: m.tone }));
+export const memeBookOf = (raw, extras = []) => withExtras(readMemeBook(raw, BAKED_MEMES), extras);
+// 这一回的表情包库（gather 取好的；手上没有的照没存过的算）
+const bookOf = (ctx) => ctx.memeBook || memeBookOf(null, ctx.extras || []);
+const lookupOf = (ctx) => (file) => lookupMeme(bookOf(ctx), file);
 
 // 他在屋里单独一行写的 [新对话:名字]：这一行前面的留在屋里，后面的落进新开的那段对话。没有回 null。
 // 心里话、文档块里写的不算（同 [WAKE:…]、改名字）：心里话里写了的话，从那儿切开，心里话后半截就露给她了（另一双眼睛挑出来的）。
@@ -276,10 +284,12 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
   const st = ctx.settings;
   const model = st.model || DEFAULT_MODEL;
   const maxTokens = st.maxTokens || 2048;
-  const memes = MEME_DATA.concat(ctx.extras || []);
+  const memeBook = bookOf(ctx);
+  const memes = memeBook.list;
   const memeLookup = lookupOf(ctx);
   const memeKnown = (file) => !!memeLookup(file);
-  const thumbLookup = (file) => store.peek("kfs2:memethumb:" + file) || null;
+  // 她在开封府里添的表情包，图在存档里（kfs2:memes:<编号>）；仓库里后加的是手机上压好的小图
+  const thumbLookup = (file) => (isOwnMeme(file) ? store.peek(memePicKey(file)) : store.peek("kfs2:memethumb:" + file)) || null;
   const hisBook = ctx.hisBook || [];
   const hisPic = (id) => {
     const e = hisBook.find((x) => x.id === id);
@@ -333,7 +343,7 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
       system: at.cache ? [{ type: "text", text: staticText, cache_control: { type: "ephemeral", ttl: "1h" } }] : staticText,
       messages: withNowNote(messages, woke + (thought && thoughtNote ? "\n\n" + thoughtNote : "") + (final && lastNote ? "\n\n" + lastNote : ""), at.cache, tail),
     };
-    const tools = (game ? GAME_TOOLS.slice() : []).concat(DIARY_TOOLS, QX_TOOLS, room ? ROOM_TOOLS.concat(LUOFU_LOOK_TOOLS) : [], toys.map((t) => t.tool));
+    const tools = (game ? GAME_TOOLS.slice() : []).concat(DIARY_TOOLS, QX_TOOLS, room ? ROOM_TOOLS.concat(LUOFU_LOOK_TOOLS) : [], BOOK_TOOLS, toys.map((t) => t.tool));
     if (at.mcp) {
       body.mcp_servers = mcps.map((m, i) => {
         const s = { type: "url", url: m.url, name: mcpSlug(m.name, i) };
@@ -372,7 +382,7 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
   };
 
   // 他调的那几样里认哪些（翻日记的，再加屋里那几样的）；哪一样归哪个玩的
-  const callNames = new Set([...DIARY_NAMES, ...QX_NAMES, ...(room ? [...ROOM_NAMES, ...LUOFU_LOOK_NAMES] : []), ...toys.flatMap((t) => [...t.names])]);
+  const callNames = new Set([...DIARY_NAMES, ...QX_NAMES, ...(room ? [...ROOM_NAMES, ...LUOFU_LOOK_NAMES] : []), ...BOOK_NAMES, ...toys.flatMap((t) => [...t.names])]);
   const toyOf = (c) => toys.find((t) => t.is(c)) || null;
 
   // 他这一步回来的整理成对话里的一条（同 App.jsx 的 digestReply）。text 给了就只整理这一截（拆新对话用，钱不再记一遍）
@@ -402,7 +412,7 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
       const lastDoc = parsed.items.filter((it) => it.type === "doc").pop();
       if (lastDoc && parsed.items[parsed.items.length - 1] === lastDoc) lastDoc.cut = true;
     }
-    const settled = settleHisAvatar(parsed.items, hisBook, avatarNow);
+    const settled = settleHisAvatar(settleMemes(parsed.items, memeBook), hisBook, avatarNow); // 表情包他是照名字写的，认成库里那一张（同手机那头）
     const him = {
       id: newId(),
       role: "him",
@@ -433,6 +443,8 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
             ? cutRoom(c)
             : isLuofuLookCall(c)
             ? cutLuofuLook(c)
+            : isBookCall(c)
+            ? cutBook(c)
             : { ...c, out: CUT_DIARY, err: true, note: "想翻日记，没翻成", card: [] };
           if (!x.note) return x;
           if (seen.has(x.note)) return { ...x, note: "" };
@@ -472,11 +484,12 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
     const step = digest(data, used);
     steps.push(step);
     log(`第 ${i + 1} 步：${data.stop_reason || "?"}，${step.quiet ? "没留话" : "留了话"}`);
-    if (step.him.stop === "tool_use" && step.him.calls && step.him.calls.some((c) => (isDiaryCall(c) || isQxCall(c) || (room && (isRoomCall(c) || isLuofuLookCall(c))) || toyOf(c)) && typeof c.out !== "string")) {
+    if (step.him.stop === "tool_use" && step.him.calls && step.him.calls.some((c) => (isDiaryCall(c) || isQxCall(c) || (room && (isRoomCall(c) || isLuofuLookCall(c))) || isBookCall(c) || toyOf(c)) && typeof c.out !== "string")) {
       let calls = await runDiaryCalls(step.him.calls, reader, new Date());
       calls = runQxCalls(calls, qxPool);
       if (room) calls = await runRoomCalls(calls, { get: (k) => store.get(k), set: (k, v) => store.set(k, v), today: localDay(), at: step.him.ts, chat: room.chat, title: room.title, on: true });
       if (room) calls = await runLookCalls(calls, () => store.get(LUOFU_STATE)); // 翻梦廊：同手机那头，照这台电脑上的进度，只读
+      calls = await runBookCalls(calls, async () => ({ memes: memeBook, avatars: hisBook })); // 翻表情包库、翻头像册（见 src/bookTools.js）：只读
       for (const t of toys) calls = await t.run(calls, { at: step.him.ts });
       step.him.calls = calls;
       continue;

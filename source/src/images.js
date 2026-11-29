@@ -51,6 +51,33 @@ export function fileToAvatar(file, size = 256) {
   });
 }
 
+// 她往表情包库里添的图 → 长边压到 maxSide，垫白底（透明底的 png 压成 jpeg 不垫的话是黑的）。见 memeBook.js
+export function fileToMeme(file, maxSide = 400) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = reject;
+      img.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 // 相册照片 → 长边压到1280px（够看清，存得下）
 export function fileToPhoto(file, maxSide = 1280) {
   return new Promise((resolve, reject) => {

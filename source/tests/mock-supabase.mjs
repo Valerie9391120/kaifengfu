@@ -435,6 +435,62 @@ function fakeArrange(body) {
   return { status: 200, json: { model: body.model, stop_reason: "end_turn", content: think.concat([{ type: "text", text: `排好了。\n[JZ]\n${JSON.stringify(o)}\n[/JZ]` }]), usage } };
 }
 
+// 是不是叫他给表情包起名字、写描述的那一种（见 src/memeBook.js 的 MEME_DESC_RULE）
+const memeRuleOf = (body) => (Array.isArray(body.system) ? body.system.map((x) => x.text || "").find((t) => t.startsWith("【给表情包起名字、写描述】")) : "") || "";
+// 一张图一个不重的名字：照图的内容算一个四位的数（同一张图回回是同一个名字）
+const picTag = (data) => {
+  let h = 7;
+  for (let i = 0; i < data.length; i += 37) h = (h * 31 + data.charCodeAt(i)) % 9973;
+  return String(h).padStart(4, "0");
+};
+// 翻库的假的那边的我（tests/e2e_memebook.py 用；带着 book_look 的时候，见 src/bookTools.js）。照她最后说的那句话：
+//   “翻表情包”：先说“我翻翻。”，再调 book_look 翻整本表情包库；“翻表情包 某词”：带着 query
+//   “翻头像册”：调 book_look 翻他的头像册
+//   “翻到一半的库”：说“翻着翻着”、调了，可回话停在 max_tokens 上：开封府不该替他翻
+//   结果递回来：说“（测试翻库）”加结果的头一行；翻的是表情包库、翻到了的，再照翻到的头一张的名字发一张（[MEME:名字]）
+function fakeBook(body) {
+  if (body.tool_choice && body.tool_choice.type === "none") return null;
+  const msgs = body.messages || [];
+  const blocksOf = (m) => (typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content || []);
+  const lastUser = msgs[msgs.length - 1];
+  const results = lastUser && lastUser.role === "user" ? blocksOf(lastUser).filter((b) => b.type === "tool_result") : [];
+  let herAt = -1;
+  let herSay = "";
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].role !== "user") continue;
+    const t = blocksOf(msgs[i])
+      .filter((b) => b.type === "text" && !b.text.startsWith("【") && !b.text.startsWith("[开封府提示"))
+      .map((b) => b.text)
+      .join(" / ");
+    if (t.trim()) {
+      herAt = i;
+      herSay = t;
+      break;
+    }
+  }
+  const used = msgs.slice(herAt + 1).filter((m) => m.role === "assistant").flatMap((m) => blocksOf(m).filter((b) => b.type === "tool_use"));
+  const usage = { input_tokens: 60, cache_creation_input_tokens: 0, cache_read_input_tokens: 9000, output_tokens: 50 };
+  const use = (input) => ({ type: "tool_use", id: "toolu_book_" + ++toolSeq, name: "book_look", input });
+  const step = (text, call) => ({ status: 200, json: { model: body.model, stop_reason: "tool_use", content: (text ? [{ type: "text", text }] : []).concat([call]), usage } });
+  const say = (text) => ({ status: 200, json: { model: body.model, stop_reason: "end_turn", content: [{ type: "text", text }], usage } });
+  const text = (r) => String((r && (typeof r.content === "string" ? r.content : (r.content || []).map((b) => b.text || "").join("\n"))) || "");
+  if (results.length) {
+    const mine = used.filter((u) => u.name === "book_look");
+    const ids = new Set(mine.map((u) => u.id));
+    const r = results.find((x) => ids.has(x.tool_use_id));
+    if (!r) return null;
+    const lines = text(r).split("\n");
+    const memes = (mine.find((u) => u.id === r.tool_use_id) || {}).input.book === "memes";
+    const first = lines[1] && lines[1].includes("｜") ? lines[1].split("｜")[0] : "";
+    return say(`（测试翻库）${r.is_error ? "没翻成：" : ""}${lines[0].slice(0, 60)}${memes && first ? `\n[SPLIT]\n[MEME:${first}]` : ""}`);
+  }
+  if (/翻到一半的库/.test(herSay)) return { status: 200, json: { model: body.model, stop_reason: "max_tokens", content: [{ type: "text", text: "翻着翻着" }, use({ book: "memes" })], usage } };
+  if (/翻头像册/.test(herSay)) return step("我翻翻头像册。", use({ book: "avatars" }));
+  const q = /翻表情包\s*(\S.*)?$/.exec(herSay);
+  if (q) return step("我翻翻。", use(q[1] ? { book: "memes", query: q[1].trim() } : { book: "memes" }));
+  return null;
+}
+
 // 是不是叫他给头像写描述的那一种（见 src/hisBook.js 的 descRule）：跟在名帖后面的那段要求是这个标题开头的
 const descRuleOf = (body) => (Array.isArray(body.system) ? body.system.map((x) => x.text || "").find((t) => t.startsWith("【给头像写描述】")) : "") || "";
 
@@ -454,6 +510,20 @@ function fakeAnthropic(body, beta, via) {
   }
   if (body.ping) {
     return { status: 200, json: { model: "claude-haiku-4-5-20251001", content: [{ type: "text", text: "在" }], usage: { input_tokens: 12, output_tokens: 1 } } };
+  }
+  // 叫他给表情包起名字、写描述的那一种：照格式回三行，名字照图的内容编一个不重的；desc 一律报太挤，desc-bad 不照格式写；
+  // meme-dup：名字一律起成“高调路过”（库里本来就有），叫他换一个的那一回才换；meme-dup2：叫他换他也不换
+  const memeRule = memeRuleOf(body);
+  if (memeRule) {
+    if (claudeFail === "desc") return { status: 529, json: { type: "error", error: { type: "overloaded_error", message: "Overloaded" } } };
+    const blocks = (body.messages[0] && body.messages[0].content) || [];
+    const img = blocks.find((b) => b.type === "image");
+    const tag = picTag((img && img.source && img.source.data) || "");
+    const redo = memeRule.includes("重新写一遍");
+    const again = memeRule.includes("换一个不重的名字");
+    const name = claudeFail === "meme-dup2" || (claudeFail === "meme-dup" && !again) ? "高调路过" : `测试图${tag}${redo ? "改" : ""}${again ? "换" : ""}`;
+    const text = claudeFail === "desc-bad" ? "这张图挺好看的，我很喜欢。" : `<心声>看了看图</心声>\n名字：${name}\n图上文字：${redo ? "重写的字" : "（测试）图上的字" + tag}\n适用情绪：${redo ? "重写的情绪" : "开心、测试"}`;
+    return { status: 200, json: { model: body.model, stop_reason: "end_turn", content: [{ type: "text", text }], usage: { input_tokens: 900, cache_creation_input_tokens: 0, cache_read_input_tokens: 8000, output_tokens: 60 } } };
   }
   // 叫他给头像写描述的那一种：照格式回两行，写明是哪张、带了几张图、是不是重写；desc 一律报太挤，desc-bad 不照格式写
   const descRule = descRuleOf(body);
@@ -497,6 +567,11 @@ function fakeAnthropic(body, beta, via) {
   if (Array.isArray(body.tools) && body.tools.some((t) => t && t.name === "luofu_nap")) {
     const l = fakeLuofu(body);
     if (l) return l;
+  }
+  // 翻表情包库、翻头像册（带着 book_look，见 src/bookTools.js）
+  if (Array.isArray(body.tools) && body.tools.some((t) => t && t.name === "book_look")) {
+    const b = fakeBook(body);
+    if (b) return b;
   }
   // 平常聊天里翻梦廊（带着 luofu_gallery，见 src/luofu/parts.js）：照她最后说的那句翻梦廊、读一场
   if (Array.isArray(body.tools) && body.tools.some((t) => t && t.name === "luofu_gallery")) {
@@ -568,7 +643,7 @@ async function heldAnthropic(body, beta, via, signal) {
     const m = (body.messages || [])[(body.messages || []).length - 1];
     return !!m && Array.isArray(m.content) && m.content.some((b) => b && b.type === "tool_result");
   };
-  if (claudeHold && (claudeHoldKind === "recap" ? recapRuleOf(body) : claudeHoldKind === "desc" ? descRuleOf(body) : claudeHoldKind === "cont" ? cont() : true)) {
+  if (claudeHold && (claudeHoldKind === "recap" ? recapRuleOf(body) : claudeHoldKind === "desc" ? descRuleOf(body) || memeRuleOf(body) : claudeHoldKind === "cont" ? cont() : true)) {
     const ms = claudeHold;
     claudeHold = 0;
     claudeHoldKind = "";

@@ -558,7 +558,7 @@ JSON_HOOK = """() => {
     const d = await orig.call(this);
     if (window.__armed && d && (d.type === 'reply' || (d.content && d.usage))) {
       window.__armed = false; window.__fired++;
-      const b = document.querySelector('.grid.grid-cols-4 button');
+      const b = document.querySelector('.grid.grid-cols-4 button:not(.kfs-meme-plus)');
       if (b) b.click(); else window.__fired = -1;
     }
     return d;

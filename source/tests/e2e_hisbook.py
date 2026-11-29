@@ -218,8 +218,9 @@ with sync_playwright() as p:
         # ================= 有了描述：进他的单子，他写名字就换 =================
         chat2(pa, "原样回：换一张\n[AVATAR:雪地小狐]\n好了\n[SPLIT]\n第二条")
         st = static_of(last_chat())
-        ok(head_of(st) == "【你的头像】\n想换头像吗？在回复里单独一行写 [AVATAR:头像册里的名字]。换好之后，对话里会出现一行提示，下一轮你会看到新头像图片。\n\n你的头像册（名字｜画面｜氛围）：\n雪地小狐｜画面：白色小狐趴在雪地里，眯着眼｜氛围：安静，想睡的时候",
-           "寄给他的名帖里【你的头像】：她定的那句话，下面是单子，一行一张（名字｜画面｜氛围）")
+        ok(head_of(st) == "【你的头像】\n想换头像吗？她给你攒了一本头像册，平时不抄在这里：想换的时候先用 book_look 翻一遍（book 写 avatars），每张有名字、画面、氛围。挑中了，在回复里单独一行写 [AVATAR:头像册里的名字]。换好之后，对话里会出现一行提示，下一轮你会看到新头像图片。"
+           and "雪地小狐｜" not in st and any(t["name"] == "book_look" for t in last_chat()["body"]["tools"]),
+           "寄给他的名帖里【你的头像】：只说有一本头像册、想换了去翻（11 月 29 日起册子不抄在名帖里），翻库那一样带着")
         ok(pa.get_by_text("光义换了新头像").count() == 1 and not his_says(pa, "AVATAR"), "他写 [AVATAR:雪地小狐]：对话里出一行“光义换了新头像”，那行记号不显示")
         bar = pa.evaluate("(() => { %s const i = document.querySelector('.kfs-bar-mid img'); return i ? digest(i.getAttribute('src')) : ''; })()" % DIGEST)
         open_panel(pa)
@@ -260,7 +261,12 @@ with sync_playwright() as p:
         close_panel(pa)
         chat2(pa, "改了个名字")
         w = whole(last_chat())
-        ok("你现在的头像：「雪团子」。" in w and "\n雪团子｜画面：白色小狐趴在雪地里，眯着眼｜氛围：安静，想睡的时候" in static_of(last_chat()) and "蓝的｜" not in static_of(last_chat()), "寄给他的：【此刻】和单子里都是新名字；没描述的那张不在单子里")
+        ok("你现在的头像：「雪团子」。" in w and "雪团子｜" not in static_of(last_chat()), "寄给他的：【此刻】里是新名字；册子不在名帖里")
+        # 他翻头像册（book_look）：翻回来的才是整本，新名字、有描述的才在里头
+        say(pa, "翻头像册")
+        pa.get_by_text("（测试翻库）你的头像册，一共 1 张").last.wait_for(timeout=20000); pa.wait_for_timeout(1200)
+        looked = [c for m in chat_of(pa)[1] if m.get("stop") == "tool_use" for c in m["calls"] if c["name"] == "book_look"][-1]
+        ok(looked["note"] == "翻了头像册" and "\n雪团子｜画面：白色小狐趴在雪地里，眯着眼｜氛围：安静，想睡的时候" in looked["out"] and "蓝的｜" not in looked["out"], "他翻头像册：翻回来的单子里是新名字；没描述的那张不在里头")
 
         # ================= 左滑删掉正在用的：头像不变，他挑不着了 =================
         open_panel(pa); open_book(pa)

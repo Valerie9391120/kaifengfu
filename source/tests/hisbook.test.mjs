@@ -1,10 +1,11 @@
 // 他的头像册（src/hisBook.js）：单子怎么读写、添删改、描述怎么认，名帖里【你的头像】那一段，他写 [AVATAR:名字] 怎么认，
 // 寄给那边的时候册子里的头像怎么带图
 import {
-  HIS_BOOK_KEY, hisPicKey, HIS_BOOK_MAX, HIS_LABEL_MAX, DESC_MAX, HIS_RULE, HIS_INDEX_HEAD, HIS_EMPTY, descRule, descRedo, descLead,
+  HIS_BOOK_KEY, hisPicKey, HIS_BOOK_MAX, HIS_LABEL_MAX, DESC_MAX, HIS_RULE, HIS_EMPTY, descRule, descRedo, descLead,
   hisLabel, cleanDesc, readHisBook, packHisBook, withPics, loadHisBook, described, pickable, findHis, addHis, dropHis, renameHis, describeHisEntry,
   parseDesc, hisSection, avOfEntry, leanAv, avOfItem, hisAvatarOk, fatAv, settleHisAvatar,
 } from "../src/hisBook.js";
+import { lookBook } from "../src/bookTools.js";
 import { parseReply, rawOf } from "../src/reply.js";
 import { buildSystem } from "../src/prompt/system.js";
 import { buildMessages, sameAv } from "../src/prompt/messages.js";
@@ -91,8 +92,8 @@ ok(parseDesc("") === null && parseDesc(null) === null && parseDesc("这张图是
 ok(Array.from(parseDesc("画面：" + "字".repeat(300) + "\n氛围：" + "气".repeat(300)).look).length === DESC_MAX, "写太长的截到上限");
 
 // ---- 提示词：她过目过的，一个字不差 ----
-ok(HIS_RULE === "想换头像吗？在回复里单独一行写 [AVATAR:头像册里的名字]。换好之后，对话里会出现一行提示，下一轮你会看到新头像图片。", "【你的头像】那一段的头一句");
-ok(HIS_INDEX_HEAD === "你的头像册（名字｜画面｜氛围）：" && HIS_EMPTY === "头像从头像册里挑，眼下册子里还没有图，等放进来了再换。", "单子的那一行抬头；册子空着时的那一句");
+ok(HIS_RULE === "想换头像吗？她给你攒了一本头像册，平时不抄在这里：想换的时候先用 book_look 翻一遍（book 写 avatars），每张有名字、画面、氛围。挑中了，在回复里单独一行写 [AVATAR:头像册里的名字]。换好之后，对话里会出现一行提示，下一轮你会看到新头像图片。", "【你的头像】那一段（11 月 29 日起册子不抄在名帖里，他想换了自己翻）");
+ok(HIS_EMPTY === "头像从头像册里挑，眼下册子里还没有图，等放进来了再换。", "册子空着时的那一句");
 const want = `【给头像写描述】
 头像册里添了一张新图，名字叫「雪地小狐」。图附在后面，以后你换头像的索引就是下面的内容。
 
@@ -107,14 +108,19 @@ ok(descRedo("甲", "乙") === "上一回你写的是：\n画面：甲\n氛围：
 // ---- 名帖里【你的头像】那一段 ----
 const withDesc = withPics(readHisBook(packHisBook(describeHisEntry(list, "a2", "狐狸戴着眼镜看书", ""))), (id) => kv[hisPicKey(id)]);
 ok(hisSection([]) === HIS_EMPTY && hisSection(list.map((e) => ({ ...e, look: "" }))) === HIS_EMPTY && hisSection(back) === HIS_EMPTY, "册子空着、都没描述、图都没到：写“眼下册子里还没有图”那一句");
-ok(hisSection(withDesc) === `${HIS_RULE}\n\n${HIS_INDEX_HEAD}\n读书的狐｜画面：狐狸戴着眼镜看书｜氛围：无\n雪地小狐｜画面：白色小狐趴在雪地里， 眯着眼｜氛围：安静、 想睡`, "有描述的：那句话、单子一行一张（名字｜画面｜氛围），氛围空着的写“无”");
-ok(hisSection(filled).split("\n").length === 4 && hisSection(filled).includes("雪地小狐｜") && !hisSection(filled).includes("读书的狐"), "没描述的、图没到的不进单子");
+ok(hisSection(withDesc) === HIS_RULE && !hisSection(withDesc).includes("雪地小狐"), "有描述的：只有那一段话，册子里的一张都不抄");
+ok(hisSection(filled) === HIS_RULE, "册子里只要有一张他挑得着的，就是那一段话");
+// 他翻头像册（book_look，见 bookTools.js）：翻回来的才是整本的单子
+const lookAv = lookBook({ avatars: withDesc }, { book: "avatars" });
+ok(!lookAv.err && lookAv.note === "翻了头像册" && lookAv.out.includes("读书的狐｜画面：狐狸戴着眼镜看书｜氛围：无") && lookAv.out.includes("雪地小狐｜画面：白色小狐趴在雪地里， 眯着眼｜氛围：安静、 想睡") && lookAv.out.includes("一共 2 张"), `翻头像册：一行一张（名字｜画面｜氛围），氛围空着的写“无”（${lookAv.out}）`);
+const lookAv2 = lookBook({ avatars: filled }, { book: "avatars" });
+ok(lookAv2.out.includes("雪地小狐｜") && !lookAv2.out.includes("读书的狐") && lookBook({ avatars: [] }, { book: "avatars" }).out === "头像册里眼下还没有能换的图。", "翻头像册：没描述的、图没到的不在里头；空着的照实说");
 const sysArgs = { now: new Date(2026, 10, 18, 15, 0), memeList: MEME_DATA.slice(0, 2), hisAvatarName: "「雪地小狐」", memDocs: [{ name: "名帖-测试.md", content: "测试用的名帖" }] };
 const sysNone = buildSystem(sysArgs), sysBook = buildSystem({ ...sysArgs, hisBook: withDesc });
 ok(sysNone.staticText.includes("【你的头像】\n" + HIS_EMPTY + "\n\n【你的名字】") && sysNone.staticText === buildSystem({ ...sysArgs, hisBook: [] }).staticText, "名帖：册子空着（不传也算空）是那一句");
-ok(sysBook.staticText.includes("【你的头像】\n" + hisSection(withDesc) + "\n\n【你的名字】") && sysBook.nowNote.includes("你现在的头像：「雪地小狐」。") && sysBook.nowNote === sysNone.nowNote, "名帖：册子里有图是那句话加单子；【此刻】里写着眼下用的那张，不跟着册子变");
-ok(!sysBook.staticText.includes("从下面的表情包索引里挑") && !sysBook.staticText.includes("你的头像你自己做主") && !sysNone.staticText.includes("[AVATAR:文件名]") && sysBook.staticText.includes("表情包索引（文件名｜名字｜图上文字｜适用情绪）："),
-  "原来“从表情包索引里挑”的那一段没了；表情包索引还在（发表情包用）");
+ok(sysBook.staticText.includes("【你的头像】\n" + hisSection(withDesc) + "\n\n【你的名字】") && sysBook.nowNote.includes("你现在的头像：「雪地小狐」。") && sysBook.nowNote === sysNone.nowNote, "名帖：册子里有图是那一段话（册子不抄进来）；【此刻】里写着眼下用的那张，不跟着册子变");
+ok(!sysBook.staticText.includes("从下面的表情包索引里挑") && !sysBook.staticText.includes("你的头像你自己做主") && !sysNone.staticText.includes("[AVATAR:文件名]") && sysBook.staticText.includes("表情包库（这里只列名字"),
+  "原来“从表情包索引里挑”的那一段没了；表情包库那一段还在（发表情包用；11 月 29 日起只列名字）");
 
 // ---- 他写 [AVATAR:名字] ----
 const itemsOf = (t) => parseReply(t).items;

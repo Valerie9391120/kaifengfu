@@ -88,7 +88,7 @@ def sys_text(body):
 # 名帖拆成三截：【回复格式】前面、那几条（去掉编号）、后面。心里话那一条有没有，看中间那截
 def rules_of(text):
     head, rest = text.split("每次回复都按这个顺序：\n", 1)
-    block, tail = rest.split("\n\n表情包索引", 1)
+    block, tail = rest.split("\n\n表情包库", 1)
     return head, [re.sub(r"^\d+\. ", "", l) for l in block.split("\n")], tail
 # 拨“头像与设置”里的“他写心里话”：回拨之前开没开、开关底下那行小字
 def flip_thoughts(page):
@@ -214,7 +214,7 @@ with sync_playwright() as p:
         now_note = [t for t in texts if t.startswith("【此刻】")]
         ok(f"[开封府提示：你们开始打电话了，你接起来先说了一句“{hi1}”]" in texts and "喂，你在吗" in texts and now_note and now_note[0].endswith("\n\n" + CALL_NOTE_TEXT),
            "寄过去的：“开始打电话了，你接起来先说了一句……”那行提示、她说的话；【此刻】后面附着【通话】那一段（一个字不差是她 16:27 改的那样）")
-        ok([t.get("name") for t in body.get("tools", [])] == ["diary_list", "diary_read", "diary_search", "diary_note", "qx_draw", "room_look", "room_memo", "luofu_gallery"] and body.get("tool_choice") == {"type": "none"},
+        ok([t.get("name") for t in body.get("tools", [])] == ["diary_list", "diary_read", "diary_search", "diary_note", "qx_draw", "room_look", "room_memo", "luofu_gallery", "book_look"] and body.get("tool_choice") == {"type": "none"},
            "打电话的时候：翻日记的四样照带（对话里有他调过的，不带那边不认），这一回不许调（电话里不翻日记，10 月 18 日定的，见 e2e_diary.py）")
         # 心里话开着（默认）：打电话的时候名帖照关着拼（她 10 月 15 日要的：等于开关自动拨到关着），开关本身不动
         call_sys = sys_text(body)

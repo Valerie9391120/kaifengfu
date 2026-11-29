@@ -241,7 +241,7 @@ def run(browser):
     chat(pg, "今晚早点睡")
     body0 = calls()[-1]["body"]
     ok("luofu_nap" not in names_of(body0) and "【罗浮梦】" not in system_of(body0), "平常聊天：工具里没有 luofu_nap（他只在屋里睡），名帖里没有【罗浮梦】")
-    ok(names_of(body0)[-1:] == ["luofu_gallery"] and "睡一觉" not in json.dumps(body0.get("tools", []), ensure_ascii=False),
+    ok(names_of(body0)[-2:] == ["luofu_gallery", "book_look"] and "睡一觉" not in json.dumps(body0.get("tools", []), ensure_ascii=False),
        f"平常聊天：工具里一直带着翻梦廊那一样（luofu_gallery，排在最后；梦库空着、“他自己醒”关着也带），哪一样的说明里都没有“睡一觉”（{names_of(body0)[-3:]}）")
     asked = ask_lf(pg, "翻翻梦廊")
     res = results_of(asked[-1]) if asked else []

@@ -41,18 +41,28 @@ export function dataUrlBlock(dataUrl) {
   return { type: "image", source: { type: "base64", media_type: m[1], data: m[2] } };
 }
 
+// 他自己说过的话里的 [MEME:编号]：库里叫得出名字的写成 [MEME:名字]，叫不出的原样
+function memeMarks(text, memeLookup) {
+  if (text.indexOf("[MEME") < 0) return text;
+  return text.replace(/\[MEME[:：]\s*([^\]\s]{1,200})\s*\]/g, (all, token) => {
+    const e = memeLookup(token);
+    const name = e && e.name ? String(e.name).replace(/\s+/g, "") : "";
+    return name ? `[MEME:${name}]` : all;
+  });
+}
+
 export function memeLabel(m) {
   if (!m) return "一张表情包";
   const t = m.text && m.text !== "无" ? `，图上写着“${m.text}”` : "";
   return `${m.name}${t}`;
 }
 
-// 她发的表情包，图后面跟着的那一句：名字，括号里是它在表情包库里的文件名。
-// 卿卿 10 月 13 日定的（原来是“名字，图上写着……”）：图寄过去之前缩成了长边 300，有点糊，上面的字他有时看不清；
-// 带上文件名，他对着名帖后面的表情包索引（按文件名排）就知道是库里的哪一张。库里查不到名字的，只写文件名
-export function memeNote(m, file) {
-  const lib = file ? `（表情包库里的 ${file}）` : "";
-  return m && m.name ? `[她发了一张表情包：${m.name}${lib}]` : `[她发了一张表情包${lib}]`;
+// 她发的表情包，图后面跟着的那一句：名字，图上写着什么。
+// 10 月 13 日到 11 月 29 日是“名字（表情包库里的 文件名）”：那时候名帖后面的索引按文件名排，他对着文件名查图上的字。
+// 11 月 29 日表情包库搬进开封府、名帖里只列名字（见 ../memeBook.js），文件名他眼前没有了，她新添的也没有文件名：
+// 这一句换回“名字，图上写着……”，图有点糊的时候他照这一句就知道上面写的什么。库里查不到的，只说发了一张
+export function memeNote(m) {
+  return m && m.name ? `[她发了一张表情包：${memeLabel(m)}]` : "[她发了一张表情包]";
 }
 
 // ---------- 打包送信 ----------
@@ -234,7 +244,7 @@ export function buildMessages(msgs, avatars, memeLookup, imgLookup = () => null,
         }
         blocks.push({
           type: "text",
-          text: memeNote(meme, m.file),
+          text: memeNote(meme),
         });
         arr.push({ role: "user", content: blocks });
         return;
@@ -263,7 +273,8 @@ export function buildMessages(msgs, avatars, memeLookup, imgLookup = () => null,
     // 江湖棋局里下过棋的那一步（见 game/jianghu.js）：他的字后面跟着他调的那几样（tool_use），
     // 紧跟着的下一句最前面是引擎回的结果（tool_result）。只调了东西、一个字没说的那一步，不补“……”
     const steps = m.calls && m.calls.length ? apiBlocks(m) : null;
-    const said = m.raw && m.raw.trim() ? m.raw.trim() : "";
+    // 他发过的表情包写成 [MEME:名字]（他眼前的单子只有名字；原来那批记的是文件名，她添的记的是编号，见 ../memeBook.js）
+    const said = m.raw && m.raw.trim() ? memeMarks(m.raw.trim(), memeLookup) : "";
     const content = said || !steps ? [{ type: "text", text: said || "……" }] : [];
     if (steps) content.push(...steps.uses);
     arr.push({ role: "assistant", content });

@@ -13,7 +13,7 @@ import { sameAv } from "./prompt/messages.js";
 
 export const BOOK_KEY = "kfs2:avbook";
 export const picKey = (id) => `${BOOK_KEY}:${id}`;
-export const BOOK_MAX = 30;
+export const BOOK_MAX = 1000; // 她 11 月 29 日说不设上限（原来是 30）；这个数只防单子坏了以后没完没了
 export const LABEL_MAX = 12;
 export const NO_LABEL = "未命名";
 

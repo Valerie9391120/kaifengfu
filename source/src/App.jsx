@@ -28,8 +28,11 @@ import { createRelay, parseReplyMark, chatTag, resultOk, explainResult, JOBS_KEY
 import { disablePush, resyncPush, watchNotices, probeReply, knockList, clearReplyNotices } from "./push.js";
 import { WEEK, sepLabel, timeAgo } from "./days.js";
 import { newId, fmtChars } from "./util.js";
-import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, newMemesFrom, parseReadme } from "./memes.js";
-import { urlToThumb, fileToPhoto, dataUrlToPhoto } from "./images.js";
+import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, memePic, setMemePic, newMemesFrom, parseReadme } from "./memes.js";
+import { MEME_BOOK_KEY, memePicKey, PIC_SIDE, isOwnMeme, readMemeBook, packMemeBook, withExtras, usable, lookupMeme, settleMemes, addMeme, describeMeme, freeName, nameTaken, dropMemes, frontMemes, parseMemeDesc, MEME_DESC_RULE, memeDescRedo, memeDescDup, MEME_DESC_LEAD } from "./memeBook.js";
+import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "./bookTools.js";
+import { MemeBook } from "./panels/MemeBook.jsx";
+import { urlToThumb, fileToPhoto, fileToMeme, dataUrlToPhoto } from "./images.js";
 import { DEFAULT_MODEL, modelLabel, costOf, money, usageKey, windowOf, thinksFirst } from "./models.js";
 import { RECAP_KEY, RECAP_BAD_KEY, RECAP_LOG_KEY, normRecaps, pickRecap, tierOf, roomFor, dueRecap, splitForMerge, nextRecap, cleanRecap, addRecap, mayRetry, afterFail, afterAway, loadBad, loadLog, addLog, recapWhy, retryWhen, gauge } from "./recap.js";
 import { dayKeyOf, parseDayKey, moodOf, dayTranscript, parseDiary } from "./diary.js";
@@ -176,7 +179,9 @@ const STEP_GRACE = 2 * 60 * 1000; // 别的设备发的那一回、回来的是�
 const CUT_CALL = "没执行：这一回的回话没写完整（多半是写到长度上限被截断了），这一步没下。要下的话重新调一次。";
 const CUT_DIARY = "没翻：这一回的回话没写完整（多半是写到长度上限被截断了），日记没替你翻。要翻的话重新调一次。";
 // 他回话里认哪几样工具是要开封府在手机上替他办的：江湖棋局那四样、翻日记那几样、秘戏钱匣里抽签那一样、回屋那两样、翻梦廊那一样（MCP 的那头自己办，不归这里）
-const CALL_NAMES = new Set([...GAME_NAMES, ...DIARY_NAMES, ...QX_NAMES, ...ROOM_NAMES, ...LUOFU_LOOK_NAMES]);
+const CALL_NAMES = new Set([...GAME_NAMES, ...DIARY_NAMES, ...QX_NAMES, ...ROOM_NAMES, ...LUOFU_LOOK_NAMES, ...BOOK_NAMES]);
+// 烤进包里的那一批表情包（只要名字那几样；图在 MEME_MAP 里）：表情包库从没动过的时候就是它们（见 memeBook.js）
+const BAKED_MEMES = MEME_DATA.map((m) => ({ file: m.file, name: m.name, text: m.text, tone: m.tone }));
 // 这一回是不是这台设备发的（江湖棋局那段原来只写 dev；10 月 18 日起每一回都写 from）
 const ownJob = (info) => !!(info && info.extra && (info.extra.dev === DEVICE_ID || info.extra.from === DEVICE_ID));
 
@@ -280,6 +285,14 @@ export default function App({ account = {} }) {
   const [names, setNames] = useState({ her: "", him: "" }); // 两个人的昵称，空的就是默认（见 names.js）
   const namesRef = useRef({ her: "", him: "" });
   const [extraMemes, setExtraMemes] = useState([]);
+  // 表情包库（见 memeBook.js、panels/MemeBook.jsx）：memeSaved 是存着的那一份（没存过就是烤进来的那一批），
+  // 加上仓库 README 里新认的（extraMemes）才是眼下的库（memeView）。memeBusy 是正叫他起名字写描述的那几张，memeErr 是没写成的缘故，
+  // memePicsAt 是她添的图取到了几张（取到一张画面跟着添一张）
+  const [memeSaved, setMemeSaved] = useState(() => readMemeBook(null, BAKED_MEMES));
+  const memeSavedRef = useRef(memeSaved);
+  const [memeBusy, setMemeBusy] = useState({});
+  const [memeErr, setMemeErr] = useState({});
+  const [memePicsAt, setMemePicsAt] = useState(0);
   const [memFiles, setMemFiles] = useState([]);
   const memFilesRef = useRef([]);
   const [memTexts, setMemTexts] = useState({});
@@ -626,12 +639,17 @@ export default function App({ account = {} }) {
   // 回话到手、先放进 messagesRef、正存着的那几毫秒里，要是正好有一遍旧的画面画出来（她刚发了个表情包），
   // 它就被拨回没有回话的那一份，接下来不管是再发话、还是照它去摆画面，那条回话就丢了。所以拿掉了，只认“先改它”这一条
 
-  const allMemes = useMemo(() => MEME_DATA.concat(extraMemes), [extraMemes]);
-  const memeLookup = (file) => MEME_MAP[file] || extraMemes.find((m) => m.file === file) || null;
-  // 同一件事，但不靠“这一遍画面”里的那份：开机时挂上的活（看信箱、守着上一回）拿的是最早那遍画面，那时仓库里新加的表情包还没读回来
+  // 眼下的表情包库：存着的那一份，加上仓库 README 里新认的。memeViewRef 不靠“这一遍画面”里的那份：
+  // 开机时挂上的活（看信箱、守着上一回）拿的是最早那遍画面，那时库还没读回来
   const extraMemesRef = useRef([]);
   extraMemesRef.current = extraMemes;
-  const memeKnown = (file) => !!(MEME_MAP[file] || extraMemesRef.current.find((m) => m.file === file));
+  const memeView = useMemo(() => withExtras(memeSaved, extraMemes), [memeSaved, extraMemes]);
+  const memeViewRef = useRef(memeView);
+  memeViewRef.current = withExtras(memeSavedRef.current, extraMemesRef.current);
+  // 面板上摆的：有名字的；她添的还得图已经在这台设备上
+  const allMemes = useMemo(() => usable(memeView).filter((m) => !m.pic || memePic(m.file)), [memeView, memePicsAt]);
+  // 照编号认一张（库里的、删掉的都认：旧聊天里发过的照样叫得出名字）
+  const memeLookup = (file) => lookupMeme(memeViewRef.current, file);
 
   const markStorageFail = () => {
     setStorageOk(false);
@@ -688,6 +706,7 @@ export default function App({ account = {} }) {
       setAvatars(bootAv);
       await loadBook();
       await loadHis();
+      await loadMemeBook();
       await loadNames();
 
       const mu = safeParse(await store.get(usageKey()), null);
@@ -758,6 +777,7 @@ export default function App({ account = {} }) {
           if (txt) {
             const fresh = newMemesFrom(parseReadme(txt));
             extraMemesRef.current = fresh;
+            memeViewRef.current = withExtras(memeSavedRef.current, fresh);
             setExtraMemes(fresh);
           }
         })
@@ -835,6 +855,7 @@ export default function App({ account = {} }) {
       }
       if (has(BOOK_KEY)) await loadBook();
       if (has(HIS_BOOK_KEY)) await loadHis();
+      if (has(MEME_BOOK_KEY)) await loadMemeBook();
       if (has("kfs2:name:")) await loadNames();
       if (has(RECAP_KEY)) showRecaps(chatIdRef.current);
       // 藏音匣：别的设备存了、移出了
@@ -1127,10 +1148,10 @@ export default function App({ account = {} }) {
 
   // ---- 光义回话 ----
   // 只负责向那边要一条回复，成功返回整理好的回复，失败抛错
-  const thumbLookup = (file) => thumbsRef.current[file] || null;
+  const thumbLookup = (file) => thumbsRef.current[file] || memePic(file) || null;
 
   const ensureMemeThumb = async (file) => {
-    if (!file || MEME_MAP[file] || thumbsRef.current[file]) return;
+    if (!file || MEME_MAP[file] || thumbsRef.current[file] || isOwnMeme(file)) return; // 她添的那些图就在存档里（memePic），用不着去仓库取
     try {
       const data = await Promise.race([
         urlToThumb(RAW_BASE + file),
@@ -2097,7 +2118,8 @@ export default function App({ account = {} }) {
       if (lastDoc && parsed.items[parsed.items.length - 1] === lastDoc) lastDoc.cut = true;
     }
     // 他换头像只认头像册里有描述的那几张（见 hisBook.js）；换的那一项上也记下换之前那张（见 buildMessages）
-    const settled = settleHisAvatar(parsed.items, hisBookRef.current, avatarsRef.current.him || null);
+    // 他发表情包是照名字写的（[MEME:名字]）：认成库里那一张的编号（见 memeBook.js；原来那批照文件名写的照旧认）
+    const settled = settleHisAvatar(settleMemes(parsed.items, memeViewRef.current), hisBookRef.current, avatarsRef.current.him || null);
     const him = {
       // 走新路的，编号定了这一条的 id：两台设备各取一遍同一封信，放进对话的是同一条
       id: job ? "r" + job : newId(),
@@ -2134,6 +2156,8 @@ export default function App({ account = {} }) {
             ? cutRoom(c)
             : isLuofuLookCall(c)
             ? cutLuofuLook(c)
+            : isBookCall(c)
+            ? cutBook(c)
             : { ...c, out: CUT_CALL, err: true, card: [] }
         );
     }
@@ -2188,6 +2212,8 @@ export default function App({ account = {} }) {
     }
     // 平常聊天里翻梦廊（罗浮梦，见 luofu/parts.js）：照这台设备上同步下来的进度（家里的闹钟替他睡的时候写的），只读，一个字不写
     if (him.calls.some((c) => isLuofuLookCall(c) && typeof c.out !== "string")) him.calls = await runLookCalls(him.calls, () => store.get(LUOFU_STATE));
+    // 翻表情包库、翻他的头像册（见 bookTools.js）：两本都在这台手机上，只读
+    if (him.calls.some((c) => isBookCall(c) && typeof c.out !== "string")) him.calls = await runBookCalls(him.calls, async () => ({ memes: memeViewRef.current, avatars: hisBookRef.current }));
     if (!needsRun(him)) return true;
     // 剩下的是江湖棋局那几样
     if (chat && !isOn(chat)) {
@@ -2323,7 +2349,7 @@ export default function App({ account = {} }) {
     const game = isOn(opts.chat) ? { board: boardIn(msgs), mixed: !isGameChat(opts.chat) } : hasSteps(msgs) ? { off: true } : null;
     const { staticText, nowNote: baseNote } = buildSystem({
       now: new Date(),
-      memeList: allMemes,
+      memeList: memeViewRef.current.list,
       hisAvatarName: avatarName(avatarsRef.current.him),
       memDocs: docs,
       mcpNames: mcps.map((m) => m.name),
@@ -2372,7 +2398,7 @@ export default function App({ account = {} }) {
       // 江湖棋局的四样工具排在最前头，翻日记的几样跟着（日记共读，见 diaryTools.js：随时带着），秘戏钱匣里抽签那一样再跟着（也随时带着，见 qx/pool.js），
       // 回屋看一眼、留换装便签那两样再跟着（也随时带着，见 room.js），翻梦廊那一样再跟着（也随时带着，只能看，见 luofu/parts.js），MCP 的排最后。
       // 三种写法都带：摘掉 MCP 的那一种也带着，对话里有他调过的，不带那边不认
-      const tools = (game ? GAME_TOOLS.slice() : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS);
+      const tools = (game ? GAME_TOOLS.slice() : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS);
       if (at.mcp) {
         body.mcp_servers = mcps.map((m, i) => {
           const s = { type: "url", url: m.url, name: mcpSlug(m.name, i) };
@@ -4474,7 +4500,7 @@ export default function App({ account = {} }) {
     // 名帖那一大段和聊天时寄的一个字不差（缓存接得上；正在打电话的这段对话，心里话那一条照关着算，见 thoughtsFor；
     // 江湖棋局那一段带着【江湖棋局】那一段，见 game/jianghu.js）；【此刻】这回用不着
     const game = isOn(id) ? { board: null, mixed: !isGameChat(id) } : hasSteps(msgs) ? { off: true } : null;
-    const { staticText } = buildSystem({ now: new Date(), memeList: allMemes, hisAvatarName: "", memDocs, mcpNames: [], voice: !!st.voice, thoughts: thoughtsFor(id), callable: st.callable !== false, game, qx: qxSection(qxPoolRef.current), room: roomSection(wakeOn(st)), luofu: luofuSection(lfPoolRef.current, wakeOn(st)), draw: !!st.draw, hisBook: hisBookRef.current });
+    const { staticText } = buildSystem({ now: new Date(), memeList: memeViewRef.current.list, hisAvatarName: "", memDocs, mcpNames: [], voice: !!st.voice, thoughts: thoughtsFor(id), callable: st.callable !== false, game, qx: qxSection(qxPoolRef.current), room: roomSection(wakeOn(st)), luofu: luofuSection(lfPoolRef.current, wakeOn(st)), draw: !!st.draw, hisBook: hisBookRef.current });
     // 这段对话的照片：眼前这一段的都在手上，别的对话的现从存档里取
     const photos = {};
     for (const m of msgs) {
@@ -4506,7 +4532,7 @@ export default function App({ account = {} }) {
       messages: [{ role: "user", content: ask.content }],
     };
     // 工具照聊天时一样带着（排在名帖前头，带着才接得上聊天时写下的缓存：江湖棋局那四样、翻日记那三样），只是这一回不许调
-    recapBody.tools = (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS);
+    recapBody.tools = (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS);
     recapBody.tool_choice = { type: "none" };
     // 从这儿起成没成都记一笔流水账（见 logRecap）
     const t0 = Date.now();
@@ -5169,7 +5195,7 @@ export default function App({ account = {} }) {
       const model = st.model || DEFAULT_MODEL;
       const memDocs = memFilesRef.current.filter((f) => f.enabled).map((f) => ({ name: f.name, content: memTextsRef.current[f.id] || "" }));
       const game = isOn(chat) ? { board: null, mixed: !isGameChat(chat) } : hasSteps(msgs) ? { off: true } : null;
-      const { staticText } = buildSystem({ now: new Date(), memeList: allMemes, hisAvatarName: "", memDocs, mcpNames: [], voice: !!st.voice, thoughts: thoughtsFor(chat), callable: st.callable !== false, game, qx: qxSection(qxPoolRef.current), room: roomSection(wakeOn(st)), luofu: luofuSection(lfPoolRef.current, wakeOn(st)), draw: !!st.draw, hisBook: hisBookRef.current });
+      const { staticText } = buildSystem({ now: new Date(), memeList: memeViewRef.current.list, hisAvatarName: "", memDocs, mcpNames: [], voice: !!st.voice, thoughts: thoughtsFor(chat), callable: st.callable !== false, game, qx: qxSection(qxPoolRef.current), room: roomSection(wakeOn(st)), luofu: luofuSection(lfPoolRef.current, wakeOn(st)), draw: !!st.draw, hisBook: hisBookRef.current });
       const body = {
         model,
         max_tokens: thinksFirst(model) ? RECAP_ROOM_THINK : DESC_ROOM,
@@ -5178,7 +5204,7 @@ export default function App({ account = {} }) {
           { type: "text", text: descRule(e.label) + (redo && described(e) ? "\n\n" + descRedo(e.look, e.mood) : "") },
         ],
         messages: [{ role: "user", content: [{ type: "text", text: descLead(e.label) }, dataUrlBlock(e.av.data)] }],
-        tools: (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS),
+        tools: (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS),
         tool_choice: { type: "none" },
       };
       data = await askRecap(body);
@@ -5195,6 +5221,165 @@ export default function App({ account = {} }) {
     } finally {
       mark(false);
     }
+  };
+
+  // ---- 表情包库（见 memeBook.js、panels/MemeBook.jsx）----
+  // 开机、别的设备改了：读单子（没存过就是烤进来的那一批）；她添的图一张一张取，不拦着开机
+  const loadMemePics = async (book) => {
+    let got = 0;
+    for (const e of book.list.concat(book.gone)) {
+      if (!e.pic || memePic(e.file)) continue;
+      const data = await store.get(memePicKey(e.file));
+      if (typeof data !== "string" || !data.startsWith("data:image/")) continue; // 单子到了、图还没到：等下一回同步
+      setMemePic(e.file, data);
+      if (++got % 12 === 0) setMemePicsAt((n) => n + 1);
+    }
+    if (got) setMemePicsAt((n) => n + 1);
+  };
+  const loadMemeBook = async () => {
+    const book = readMemeBook(await store.get(MEME_BOOK_KEY), BAKED_MEMES);
+    memeSavedRef.current = book;
+    memeViewRef.current = withExtras(book, extraMemesRef.current);
+    setMemeSaved(book);
+    loadMemePics(book);
+  };
+  // 存：存的是眼下整本（仓库 README 里新认的那几张从这一回起也记进单子，往后挪它、删它才作数）
+  const saveMemeBook = (next) => {
+    const book = { list: next.list, gone: next.gone, saved: true };
+    memeSavedRef.current = book;
+    memeViewRef.current = withExtras(book, extraMemesRef.current);
+    setMemeSaved(book);
+    store.set(MEME_BOOK_KEY, packMemeBook(book)).then((ok) => {
+      if (!ok) markStorageFail();
+    });
+  };
+  const memeBusyRef = useRef({});
+  const memeQueue = useRef(Promise.resolve());
+  const markMeme = (file, on) => {
+    memeBusyRef.current = { ...memeBusyRef.current, [file]: on };
+    if (!on) delete memeBusyRef.current[file];
+    setMemeBusy({ ...memeBusyRef.current });
+  };
+  const clearMemeErr = (file) =>
+    setMemeErr((prev) => {
+      if (!prev[file]) return prev;
+      const rest = { ...prev };
+      delete rest[file];
+      return rest;
+    });
+  // 叫他看着图起名字、写图上文字和适用情绪：一张一回，排着队一张一张来（名字不能重，后一张得看见前一张叫什么）。
+  // 走的是给头像写描述那条路（describeHis）：名帖、工具照眼前这段对话聊天时的寄，这一回不许调工具；走笔记本的照旧走笔记本。
+  // 名字跟库里别的重了：再问一回叫他换一个；还重，后面添个数。写的工夫里她把这一张删了：不存
+  const describeMemeNow = async (file, redo) => {
+    const e = memeViewRef.current.list.find((x) => x.file === file);
+    const pic = memePic(file) || thumbLookup(file) || (MEME_MAP[file] ? memeSrc(file) : null);
+    if (!e) return;
+    try {
+      if (!pic) throw Object.assign(new Error("这张图还没到这台设备上"), { code: "nopic" });
+      const chat = chatIdRef.current;
+      const msgs = messagesRef.current || [];
+      const st = settingsRef.current;
+      const model = st.model || DEFAULT_MODEL;
+      const memDocs = memFilesRef.current.filter((f) => f.enabled).map((f) => ({ name: f.name, content: memTextsRef.current[f.id] || "" }));
+      const game = isOn(chat) ? { board: null, mixed: !isGameChat(chat) } : hasSteps(msgs) ? { off: true } : null;
+      const { staticText } = buildSystem({ now: new Date(), memeList: memeViewRef.current.list, hisAvatarName: "", memDocs, mcpNames: [], voice: !!st.voice, thoughts: thoughtsFor(chat), callable: st.callable !== false, game, qx: qxSection(qxPoolRef.current), room: roomSection(wakeOn(st)), luofu: luofuSection(lfPoolRef.current, wakeOn(st)), draw: !!st.draw, hisBook: hisBookRef.current });
+      const ask = async (extra) => {
+        const body = {
+          model,
+          max_tokens: thinksFirst(model) ? RECAP_ROOM_THINK : DESC_ROOM,
+          system: [
+            { type: "text", text: staticText, cache_control: { type: "ephemeral", ttl: "1h" } },
+            { type: "text", text: MEME_DESC_RULE + (extra ? "\n\n" + extra : "") },
+          ],
+          messages: [{ role: "user", content: [{ type: "text", text: MEME_DESC_LEAD }, dataUrlBlock(pic)] }],
+          tools: (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS),
+          tool_choice: { type: "none" },
+        };
+        const data = await askRecap(body);
+        recordUsage(data, true);
+        if (data.stop_reason && data.stop_reason !== "end_turn" && data.stop_reason !== "stop_sequence") {
+          throw Object.assign(new Error("没写完"), { code: "cut", stop: data.stop_reason, out: data.usage && data.usage.output_tokens, cap: body.max_tokens });
+        }
+        const d = parseMemeDesc((data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n"));
+        if (!d) throw Object.assign(new Error("没照“名字”“图上文字”“适用情绪”三行写"), { code: "format" });
+        return d;
+      };
+      let d = await ask(redo && e.name ? memeDescRedo(e) : "");
+      if (nameTaken(memeViewRef.current, d.name, file)) {
+        const again = await ask(memeDescDup(d.name)).catch(() => null);
+        if (again) d = again;
+        d = { ...d, name: freeName(memeViewRef.current, d.name, file) };
+      }
+      const r = describeMeme(memeViewRef.current, file, d);
+      if (r && r.book) saveMemeBook(r.book);
+      else if (r && r.why) throw Object.assign(new Error("名字没起成"), { code: "format" });
+    } catch (err) {
+      setMemeErr((prev) => ({ ...prev, [file]: recapWhy(err) }));
+    }
+  };
+  const queueMemeDesc = (file, redo = false) => {
+    if (memeBusyRef.current[file]) return;
+    markMeme(file, true);
+    clearMemeErr(file);
+    memeQueue.current = memeQueue.current
+      .then(() => describeMemeNow(file, redo))
+      .catch(() => {})
+      .then(() => markMeme(file, false));
+  };
+  // 她从相册选的几张：压好、图存一条、进库排最前面（还没名字），接着叫他一张一张起名字。回 { bad, same }：读不出来的、库里已经有的各几张
+  const addMemes = async (files) => {
+    let bad = 0;
+    let same = 0;
+    for (const f of Array.from(files || [])) {
+      let data = "";
+      try {
+        data = await fileToMeme(f, PIC_SIDE);
+      } catch (x) {}
+      if (!data || !data.startsWith("data:image/")) {
+        bad++;
+        continue;
+      }
+      const cur = memeViewRef.current;
+      if (cur.list.some((e) => e.pic && memePic(e.file) === data)) {
+        same++;
+        continue;
+      }
+      const file = "u" + newId();
+      const next = addMeme(cur, file);
+      if (!next) break;
+      setMemePic(file, data);
+      store.set(memePicKey(file), data).then((ok) => {
+        if (!ok) markStorageFail();
+      });
+      saveMemeBook(next);
+      setMemePicsAt((n) => n + 1);
+      queueMemeDesc(file);
+    }
+    return { bad, same };
+  };
+  // 删掉几张：面板和他的单子里没有了；发过的旧聊天里照样显示（图留着）。还没名字的那种连图一起删
+  const dropMemesNow = (files) => {
+    const r = dropMemes(memeViewRef.current, files);
+    if (!r) return;
+    saveMemeBook(r.book);
+    r.dead.forEach((f) => {
+      setMemePic(f, null);
+      store.del(memePicKey(f));
+    });
+    files.forEach(clearMemeErr);
+  };
+  const frontMemesNow = (files) => {
+    const next = frontMemes(memeViewRef.current, files);
+    if (next) saveMemeBook(next);
+  };
+  // 她自己改那三样。回 "" 改了或者用不着改；"name" 没名字；"dup" 名字跟库里别的重了
+  const editMemeDesc = (file, d) => {
+    const r = describeMeme(memeViewRef.current, file, d);
+    if (!r) return "";
+    if (r.why) return r.why;
+    saveMemeBook(r.book);
+    clearMemeErr(file);
+    return "";
   };
 
   const changeHisAvatar = (av) => {
@@ -5396,7 +5581,7 @@ export default function App({ account = {} }) {
       .map((f) => ({ name: f.name, content: memTextsRef.current[f.id] || "" }));
     const { staticText, nowNote } = buildSystem({
       now: new Date(),
-      memeList: allMemes,
+      memeList: memeViewRef.current.list,
       hisAvatarName: avatarName(avatarsRef.current.him),
       memDocs: docs,
       mcpNames: [],
@@ -5580,7 +5765,7 @@ export default function App({ account = {} }) {
       const docs = memFilesRef.current.filter((f) => f.enabled).map((f) => ({ name: f.name, content: memTextsRef.current[f.id] || "" }));
       const { staticText, nowNote } = buildSystem({
         now: new Date(),
-        memeList: allMemes,
+        memeList: memeViewRef.current.list,
         hisAvatarName: avatarName(avatarsRef.current.him),
         memDocs: docs,
         mcpNames: [],
@@ -6101,6 +6286,13 @@ export default function App({ account = {} }) {
         />
       );
     }
+    if (sheet === "memebook") {
+      return (
+        <Sheet title="表情包库" onClose={() => setSheet(null)}>
+          <MemeBook list={memeView.list} busy={memeBusy} errs={memeErr} picsAt={memePicsAt} onAdd={addMemes} onDrop={dropMemesNow} onFront={frontMemesNow} onEdit={editMemeDesc} onDescribe={queueMemeDesc} />
+        </Sheet>
+      );
+    }
     if (sheet === "avbook") {
       return (
         <Sheet title="头像册" onClose={() => setSheet("account")}>
@@ -6303,7 +6495,7 @@ export default function App({ account = {} }) {
     }
     if (sheet === "api") {
       // “他记多长”照眼下这个模型算出来的数；眼前这段对话抄到哪儿了（见 recap.js 的 gauge）
-      const fit = recallTier(buildSystem({ now: new Date(), memeList: allMemes, hisAvatarName: "", memDocs: memFiles.filter((f) => f.enabled).map((f) => ({ name: f.name, content: memTexts[f.id] || "" })), mcpNames: [], voice: !!settings.voice, thoughts: settings.thoughts !== false, callable: settings.callable !== false, qx: qxSection(qxPool), room: roomSection(wakeOn(settings)), luofu: luofuSection(lfPool, wakeOn(settings)), draw: !!settings.draw, hisBook }).staticText);
+      const fit = recallTier(buildSystem({ now: new Date(), memeList: memeViewRef.current.list, hisAvatarName: "", memDocs: memFiles.filter((f) => f.enabled).map((f) => ({ name: f.name, content: memTexts[f.id] || "" })), mcpNames: [], voice: !!settings.voice, thoughts: settings.thoughts !== false, callable: settings.callable !== false, qx: qxSection(qxPool), room: roomSection(wakeOn(settings)), luofu: luofuSection(lfPool, wakeOn(settings)), draw: !!settings.draw, hisBook }).staticText);
       return (
         <Sheet title="API" onClose={() => { setSheet(null); setTestNote(""); setVoiceTestNote(""); if (recapTry && recapTry.done) setRecapTry(null); }}>
           <ApiPanel
@@ -7103,6 +7295,16 @@ export default function App({ account = {} }) {
           {memePanel && (
             <div className="kfs-meme-panel overflow-y-auto kfs-scroll" style={{ margin: "8px -14px 0", borderTop: HAIRLINE }}>
               <div className="grid grid-cols-4" style={{ gap: 10, padding: "12px 14px max(12px, var(--kfs-sab))" }}>
+                {/* 头一格是加号（照微信）：点了进表情包库的管理页，在那儿添图、整理（见 panels/MemeBook.jsx） */}
+                <button
+                  onClick={() => setSheet("memebook")}
+                  onMouseDown={(e) => e.preventDefault()}
+                  aria-label="管理表情库"
+                  className="kfs-tap kfs-meme-plus flex items-center justify-center"
+                  style={{ aspectRatio: "1 / 1", borderRadius: 16, border: `1.5px dashed rgba(var(--k-soft),0.5)`, color: T.inkSoft }}
+                >
+                  <Icon name="plus" size={26} />
+                </button>
                 {allMemes.map((m) => (
                   <button
                     key={m.file}
