@@ -68,7 +68,7 @@ function Detail({ e, busy, err, onEdit, onDescribe }) {
             <div style={{ ...tag, marginTop: 8 }}>图上文字</div>
             <textarea className="kfs-memebook-text kfs-field" rows={2} value={draft.text} {...imeProps((v) => setDraft((d) => (d ? { ...d, text: v } : d)), clip)} aria-label="图上文字" placeholder="没有字就空着" style={area} />
             <div style={{ ...tag, marginTop: 8 }}>适用情绪</div>
-            <textarea className="kfs-memebook-tone kfs-field" rows={2} value={draft.tone} {...imeProps((v) => setDraft((d) => (d ? { ...d, tone: v } : d)), clip)} aria-label="适用情绪" style={area} />
+            <textarea className="kfs-memebook-tone kfs-field" rows={3} value={draft.tone} {...imeProps((v) => setDraft((d) => (d ? { ...d, tone: v } : d)), clip)} aria-label="适用情绪" style={area} />
           </>
         ) : busy ? (
           <div className="kfs-memebook-busy" style={{ ...words, color: T.inkSoft }}>
