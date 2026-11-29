@@ -5,6 +5,7 @@ import { lotBrief } from "../qx/pool.js";
 import { pdBrief } from "../pindou/parts.js";
 import { askBanner } from "../ask.js";
 import { drawKeyOf, drawImgOf } from "../draw.js";
+import { touchBrief } from "../touch/parts.js";
 
 const cut18 = (t) => (t.length > 18 ? t.slice(0, 18) + "…" : t);
 
@@ -21,7 +22,7 @@ export function makeTitle(msgs, memeLookup) {
     return v ? (v.length > 18 ? v.slice(0, 18) + "…" : v) : "[语音]";
   }
   // 名字照气泡里摆出来的字起：她头一句要是带着井号、星号的记号，名字里不带
-  const t = plainOf(first.text || "").replace(/\s+/g, " ").trim();
+  const t = plainOf(touchBrief(first.text || "")).replace(/\s+/g, " ").trim(); // 开头是一段触摸的（触感空间）：写“[触摸]”，不摆译文
   return t.length > 18 ? t.slice(0, 18) + "…" : t || "新对话";
 }
 
@@ -42,7 +43,7 @@ export function makePreview(msgs) {
     if (last.kind === "voice") return `[语音] ${last.text || ""}`;
     if (last.kind === "lot") return lotBrief(last);
     if (last.kind === "pindou") return pdBrief(last);
-    return plainOf(last.text || "");
+    return plainOf(touchBrief(last.text || ""));
   }
   const t = (last.items || []).find((it) => it.type === "text");
   if (t) return plainOf(t.text);

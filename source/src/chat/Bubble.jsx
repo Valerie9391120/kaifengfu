@@ -9,6 +9,7 @@ import { Avatar } from "../ui/Avatar.jsx";
 import { twoFingers } from "../ui/press.js";
 import { voiceKeyOf, heardOf, shownOf, voiceWidth, secondsOf } from "../voice.js";
 import { drawKeyOf, drawImgOf } from "../draw.js";
+import { splitTouch } from "../touch/parts.js";
 
 // 气泡里的字：标题行加大加粗、**加粗**、*动作* 淡斜体、链接（怎么拆见 rich.js）
 const RICH_H = [0, 20, 18, 16.5, 16.5, 16.5, 16.5]; // 一到六个井号的标题各多大（气泡里平常的字是 15.5；三级往下一样大，再小就和正文分不出来了）
@@ -329,6 +330,34 @@ function PageCard({ it, onOpen }) {
 
 // voices、heard、playing：他的语音条眼下的样子、转过文字的那几条、正在放的那一条（名字见 voice.js 的 voiceKeyOf）
 // draws：他画的画眼下的样子（名字见 draw.js 的 drawKeyOf）
+// 一段触摸在气泡里的样子：一个指印的记号、几笔；点一下摊开译文（括号里交代的那一行不摆），再点收起
+function TouchChip({ touch, strokes }) {
+  const [open, setOpen] = useState(false);
+  const lines = String(touch || "").split("\n").filter((l) => l && !/^（.*）$/.test(l.trim()));
+  return (
+    <span className="kfs-touch-chip" data-open={open ? "yes" : "no"} style={{ display: "inline-block" }}>
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        aria-expanded={open}
+        aria-label={`触摸，${strokes} 笔`}
+        className="kfs-tap inline-flex items-center"
+        style={{ gap: 6, fontSize: 14.5, color: "inherit" }}
+      >
+        <Icon name="touch" size={17} sw={1.5} />
+        <span>{strokes} 笔</span>
+      </button>
+      {open && (
+        <span className="kfs-touch-text" style={{ display: "block", marginTop: 6, fontSize: 13, lineHeight: 1.7, opacity: 0.82 }}>
+          {lines.join("\n")}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function BubbleRow({ row, avatars, animate, imgs = {}, docs = {}, voices = {}, heard = null, playing = "", draws = {}, onVoice, onVoiceAgain, onDrawAgain, onOpenPhoto, onOpenDoc, onOpenPage, onLongPress }) {
   const press = useRef(null);
   const fired = useRef(false);
@@ -366,6 +395,7 @@ export function BubbleRow({ row, avatars, animate, imgs = {}, docs = {}, voices 
   const radius = 22;
   const it = row.item;
   const skin = BUBBLE_GLASS;
+  const touchOf = her && it.type === "text" ? splitTouch(it.text) : { touch: null };
   // 文档的全文：他写的就在回复里；她发的另存着，没取到是 undefined，丢了是 false
   const docText = it.type === "doc" ? (it.text !== undefined ? it.text : docs[it.docId]) : null;
   return (
@@ -441,7 +471,15 @@ export function BubbleRow({ row, avatars, animate, imgs = {}, docs = {}, voices 
             style={{ padding: "10px 15px", fontSize: 15.5, lineHeight: 1.55, borderRadius: radius, userSelect: "none", WebkitUserSelect: "none", ...skin }}
           >
             {/* 电话里他说的（row.call，见 rows.js）：语气标签不摆，跟字幕一样只留话 */}
-            {renderRich(row.call && !her ? shownOf(it.text || "") || "……" : it.text || "")}
+            {/* 她那一句开头是一段触摸（触感空间，见 touch/parts.js）：折成一小粒，后面她打的字照常摆 */}
+            {her && touchOf.touch ? (
+              <>
+                <TouchChip touch={touchOf.touch} strokes={touchOf.strokes} />
+                {touchOf.rest ? <div style={{ marginTop: 6 }}>{renderRich(touchOf.rest)}</div> : null}
+              </>
+            ) : (
+              renderRich(row.call && !her ? shownOf(it.text || "") || "……" : it.text || "")
+            )}
           </div>
         )}
       </div>

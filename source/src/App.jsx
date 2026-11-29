@@ -87,6 +87,9 @@ import { TuhuaPage } from "./panels/TuhuaPage.jsx";
 import { CallPage } from "./call/CallPage.jsx";
 import { FOX_CHAT, FOX_TITLE, FOX_STATE, FOX_DOORS, FOX_TASK, isFoxChat, wakeOn, readFoxState, foxSub, taskNote } from "./fox.js";
 import { FoxSection } from "./panels/FoxSection.jsx";
+import { TouchSection } from "./panels/TouchSection.jsx";
+import { TouchLayer } from "./touch/TouchLayer.jsx";
+import { touchOn, touchEffect, touchMap } from "./touch/parts.js";
 import { FoxNotePad } from "./chat/FoxNotePad.jsx";
 import { createListener, pauseOf } from "./call/listen.js";
 import { createSayer, segmentsOfReply, segmentsOfItems } from "./call/say.js";
@@ -3014,6 +3017,7 @@ export default function App({ account = {} }) {
     } else scheduleReply(2200);
   };
 
+  const touchApi = useRef(null); // 触感空间那一层交出来的把手（见 touch/TouchLayer.jsx）
   const sendText = () => {
     const t = input.trim();
     if (editing) {
@@ -3048,7 +3052,9 @@ export default function App({ account = {} }) {
       setDocs(docsRef.current);
       setAttach([]);
     }
-    if (t) items.push({ kind: "text", text: t });
+    // 触感空间开着、手上还攒着一批没发的触摸：排在她这句话前面，合成同一句一起走
+    const touched = touchApi.current ? touchApi.current.take() : null;
+    if (t || touched) items.push({ kind: "text", text: [touched, t].filter(Boolean).join("\n\n") });
     setInput("");
     if (taRef.current) {
       taRef.current.style.height = "auto";
@@ -6094,6 +6100,8 @@ export default function App({ account = {} }) {
           </div>
           {/* 他自己醒（狐宇宙，卿卿 10 月 20 日要的，见 fox.js、panels/FoxSection.jsx）：跟“他写心里话”放在一处，都是他的事 */}
           <FoxSection settings={settings} onChange={updateSettings} state={foxState} canKnock={knockList().length > 0} now={now.getTime()} />
+          {/* 触感空间（见 touch/parts.js、panels/TouchSection.jsx）：开关就是入口，对话页上不另添按钮 */}
+          <TouchSection settings={settings} onChange={updateSettings} />
           <div style={{ height: 1, background: HAIR, margin: "22px 0 18px" }} />
           <div style={{ fontSize: 12, color: T.inkSoft, marginBottom: 8 }}>主题色</div>
           <div className="flex items-center flex-wrap" style={{ gap: 6, marginBottom: theme === entranceTheme() ? 22 : 10 }}>
@@ -6800,6 +6808,19 @@ export default function App({ account = {} }) {
           ) : null}
           </div>
         </div>
+
+        {/* 触感空间（设置里开着的时候，见 touch/parts.js）：盖在聊天记录上面的一层，手指在上面是“摸”，停手两秒这一批自己发出去、马上回
+            （他正回着的时候照 triggerReply 的老规矩记着欠一句，说完再回）。只在平常的对话里有：他的屋子、棋局、打着电话、
+            正改着一句话、表情包面板或者秘戏钱匣开着的时候不盖 */}
+        {touchOn(settings) && !isFoxChat(chatId) && !isGameChat(chatId) && !call && !editing && !memePanel && !qxOpen && (
+          <TouchLayer
+            target={scrollRef}
+            effect={touchEffect(settings)}
+            map={touchMap(settings)}
+            api={touchApi}
+            onBatch={(text) => sendHer({ kind: "text", text }, { now: true })}
+          />
+        )}
 
         {/* 回到最新：她翻上去了才浮出来，点了滑回最底下。不带小点（卿卿定的）。
             这一格自己不占高度，正好夹在聊天记录和下面那块（表情包面板、输入框）中间，圆钮从这儿往上长 */}

@@ -292,6 +292,8 @@ const result = await build({
   define,
   write: false,
   legalComments: "none",
+  // 触感空间（src/touch/）里有照 sibylsea-hub/touch-space 搬来、改写的部分：那边的许可证要求拿到这一包的人也拿得到条款的地址和这一行 Required Notice
+  banner: { js: "/*! Includes portions adapted from touch-space, PolyForm Noncommercial License 1.0.0 (https://polyformproject.org/licenses/noncommercial/1.0.0). Required Notice: Copyright (c) 2026 sibylsea-hub (https://github.com/sibylsea-hub) */" },
   logLevel: "warning",
 });
 const js = result.outputFiles[0].contents;
