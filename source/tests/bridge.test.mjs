@@ -9,7 +9,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { createBridge, sessionDir, cliModel, AFTER_RESULTS } from "../alarm/bridge.js";
+import { createBridge, sessionDir, cliModel, AFTER_RESULTS, piecesOf, heardOf } from "../alarm/bridge.js";
+const fitsCase = () => JSON.stringify(piecesOf([{ type: "text", text: "好。\n你在干嘛？ 我在 写代码！" }])) === '["你在干嘛","我在写代码"]' && heardOf("<心声>嗯</心声>好， 呀") === "心声嗯心声好呀";
 
 let pass = 0, failN = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("ok:", m); } else { failN++; console.log("FAIL:", m); if (process.env.KFS_FAILFAST) process.exit(1); } };
@@ -66,6 +67,7 @@ const api = http.createServer((req, res) => {
       else if (text.includes("改一下网页")) blocks = [{ type: "tool_use", name: "Read", input: { file_path: path.join(dir, "moon.html") } }, { type: "tool_use", name: "Edit", input: { file_path: path.join(dir, "moon.html"), old_string: "🌕", new_string: "🌖" } }];
       else blocks = [{ type: "tool_use", name: "Write", input: { file_path: path.join(dir, "..", "..", "evil.html"), content: "<title>别处</title>" } }];
     }
+    else if (text.includes("重来")) blocks = [{ type: "text", text: `<心声>再想想</心声>这是第${seen.length}版的回答。\n换个说法试试看吧。` }];
     else blocks = [{ type: "text", text: "收到：" + text }];
     res.writeHead(200, { "content-type": "text/event-stream" });
     const ev = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
@@ -181,6 +183,20 @@ try {
   s = lastSeen();
   ok(texts(r) === "收到：第二句" && bridge.spawned() === 2 && s.messages.length === 3, `同一句再问一回（重新回答）：另起一条，照这一包接上前面（起过 ${bridge.spawned()} 回）`);
   ok(said(s.messages[0]) === "你好" && said(s.messages[1]) === "收到：你好", "前面那一来一回是照这一包写进去的");
+
+  // ---------- 重新回答了好几回，她回的是后一版：接的得是那一版那条（11 月 26 日撞上的：原先拿到头一版那条） ----------
+  const body0 = (t) => t.replace(/<心声>[\s\S]*?<\/心声>/g, ""); // 手机那头寄回来的他那句：心声拿掉了
+  const n1 = bridge.spawned();
+  const vA = texts(await bridge.handle(body([u("重来一回", [now("14:33")])])));
+  const vB = texts(await bridge.handle(body([u("重来一回", [now("14:34")])])));
+  ok(vA !== vB && bridge.spawned() === n1 + 2, `同一句重新回答两回：两版不一样，开着两条（${body0(vA).split("\n")[0]} / ${body0(vB).split("\n")[0]}）`);
+  r = await bridge.handle(body([u("重来一回"), a(body0(vB)), u("接着说", [now("14:35")])]));
+  s = lastSeen();
+  ok(texts(r) === "收到：接着说" && bridge.spawned() === n1 + 2 && said(s.messages[1]) === vB.trim(), `她回的是第二版：接的是第二版那条，他看到的前一句是第二版（${said(s.messages[1]).slice(0, 20)}）`);
+  r = await bridge.handle(body([u("重来一回"), a(body0(vA)), u("换回头一版", [now("14:36")])]));
+  s = lastSeen();
+  ok(bridge.spawned() === n1 + 2 && said(s.messages[1]) === vA.trim(), `翻回头一版再回：接的是头一版那条（${said(s.messages[1]).slice(0, 20)}）`);
+  ok(fitsCase(), "拆句：标点、空白不算，四个字以下的不算");
 
   // ---------- 带图、带工具的前情 ----------
   r = await bridge.handle(

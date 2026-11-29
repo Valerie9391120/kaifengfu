@@ -70,6 +70,12 @@ export const PAGES_AT = "{{KFS_PAGES}}";
 // 一回里分不了“写网页这一笔”和“说话这一笔”，所以带着做网页的那一条整条放到这么长；说话那一笔照旧归【此刻】里那个字数管（那个数照她面板算）。
 // 32000：Claude Code 自己的默认，眼下的几支都写得了这么长（再长的那几支 Claude Code 自己会压到它们的上限）。走笔记本用的是订阅，不按字数另算钱
 export const PAGE_OUT = 32000;
+
+// 他的那一句（对不对得上用，见 fits）：只留字和数，标点、空白、标签的尖括号都去掉
+const bare = (s) => String(s || "").replace(/[^\p{L}\p{N}]+/gu, "");
+const textOf = (content) => (Array.isArray(content) ? content : [{ type: "text", text: content }]).filter((b) => b && b.type === "text").map((b) => b.text || "").join("\n");
+export const heardOf = (content) => bare(textOf(content));
+export const piecesOf = (content) => textOf(content).split(/[\n。！？!?]+/).map(bare).filter((p) => p.length >= 4);
 // 没带名帖的时候名帖那个临时文件里写的（见 run）
 const NO_SYSTEM = "（这一回没有名帖。）";
 // system：字或者一串 { type: "text", text }，拼成一份
@@ -462,7 +468,7 @@ export function createBridge({ claude = "claude", cwd, configDir, mcpUrl, pagesD
     if (!seg || seg.done || !seg.blocks.some((b) => b.type === "tool_use")) return;
     run.pending = seg.blocks.filter((b) => b.type === "tool_use").map((b) => b.id);
     run.state = "waiting";
-    run.transcript.push({ role: "assistant" });
+    run.transcript.push({ role: "assistant", said: heardOf(seg.blocks) });
     idle(run);
     seg.finish("tool_use");
   }
@@ -538,7 +544,7 @@ export function createBridge({ claude = "claude", cwd, configDir, mcpUrl, pagesD
         return kill(run, "回话出错");
       }
       run.state = "idle";
-      run.transcript.push({ role: "assistant" });
+      run.transcript.push({ role: "assistant", said: heardOf(seg.blocks) });
       idle(run);
       seg.finish(seg.stop === "max_tokens" ? "max_tokens" : "end_turn");
     }
@@ -546,13 +552,22 @@ export function createBridge({ claude = "claude", cwd, configDir, mcpUrl, pagesD
 
   // 这一条手里的对话跟这一包前面那些对不对得上：
   //   一句一句对：谁说的一样；她的那一句，这一包里的那几块得是这一条记着的那几块从头起的一截
-  //   （手机那头只在最后一句后面附【此刻】那一块，下一回那一句挪到前面，那一块就不带了）；他的那一句不比（这一条手里是他的原话）
+  //   （手机那头只在最后一句后面附【此刻】那一块，下一回那一句挪到前面，那一块就不带了）；
+  //   他的那一句也得对上（11 月 26 日撞上的：同一句重新回答了 a、b、c 三回，笔记本这头开着三条、手里分别是 a、b、c，
+  //   原先他的那一句不比，回 c 的时候拿到了头一条 a 那条，他照着 a 往下说）。手机那头寄来的不是他的原话
+  //   （心声拿掉了，见 src/reply.js 的 parseReply），所以不比整句：手机那句一行一行、一句一句拆开，去掉标点空白，
+  //   四个字以上的那些，八成以上在这一条手里那句（原话，同样去掉标点空白）里找得到，才算对上。
+  //   对不上的后果只是另起一条（照这一包从头接，一定对），所以宁严勿宽
   function fits(run, history) {
     if (run.transcript.length !== history.length) return false;
     for (let i = 0; i < history.length; i++) {
       const a = run.transcript[i];
       const b = history[i];
       if (a.role !== b.role) return false;
+      if (b.role === "assistant" && a.said != null) {
+        const pieces = piecesOf(b.content);
+        if (pieces.length && pieces.filter((p) => a.said.includes(p)).length * 5 < pieces.length * 4) return false;
+      }
       if (b.role === "user") {
         const keys = b.content.map(canon);
         if (keys.length > a.keys.length || keys.some((k, j) => k !== a.keys[j])) return false;
@@ -623,7 +638,7 @@ export function createBridge({ claude = "claude", cwd, configDir, mcpUrl, pagesD
     for (let tries = 0; ; tries++) {
       const run = start(shape, body, history);
       run.model = body.model;
-      run.transcript = history.map((m) => (m.role === "user" ? { role: "user", keys: m.content.map(canon) } : { role: "assistant" }));
+      run.transcript = history.map((m) => (m.role === "user" ? { role: "user", keys: m.content.map(canon) } : { role: "assistant", said: heardOf(m.content) }));
       try {
         return await say(run, last, noTools, signal);
       } catch (err) {
