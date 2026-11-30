@@ -55,6 +55,8 @@ const PRICES = {
   "claude-opus-5-5": [4, 5, 8, 0.2, 20],
   "claude-sonnet-5-5": [2, 2.5, 4, 0.1, 10],
   "claude-haiku-4-5": [1, 1.25, 2, 0.1, 5],
+  // Haiku 5.5：十万字以内的那一档（邸报出门的小模型用它，一回几千字，到不了上面那一档；见 alarm/dibao.js）。2026-11-30 照官方价目填的
+  "claude-haiku-5-5": [0.1, 0.125, 0.2, 0.01, 0.5],
 };
 
 export function costOf(model, u) {

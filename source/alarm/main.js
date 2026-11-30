@@ -45,7 +45,9 @@ import { planNext, planTasks, parseWake, splitWake, DAY_MS, OWED_MS, RETRY_MS } 
 import { gather, askRoom, askTask, commitWake, fetchExtraMemes, putBlocks, toRescue, owedOf, chatInfo, tasksOf, normBundle } from "./wake.js";
 import { createDoor, newToken, DOOR_PORT, DOOR_HTTPS } from "./door.js";
 
-export const VERSION = "2026-11-29";
+import { runDibao, dibaoReport } from "./dibao.js";
+import { DIBAO_KEY, readIndex, dueNow } from "../src/dibao.js";
+export const VERSION = "2026-11-30";
 // 测试的时候（tests/e2e_alarm.mjs）可以拨快：KFS_ALARM_TICK、KFS_ALARM_PULL、KFS_ALARM_MANUAL_GAP（毫秒）
 const TICK = Number(process.env.KFS_ALARM_TICK) || 60 * 1000; // 一分钟看一眼
 const PULL_EVERY = Number(process.env.KFS_ALARM_PULL) || 5 * 60 * 1000; // 五分钟从云端拉一回（她说了话、改了设置、他在手机上定了几点醒，都靠这个知道）
@@ -738,6 +740,7 @@ async function run() {
   // 手敲的 wake 递来的：{ reply 回话用的, conn 那一根 }。那一头走了（Ctrl+C、关了窗口）就从队里划掉，不替走了的人叫（叫一回花一回钱）；
   // 排着好几个的，叫一回、一起回话
   const requests = [];
+  const dibaoReqs = []; // 邸报那两样手敲的
   let stopping = false;
   let busy = false;
   let poke = null; // 叫醒歇着的那一下
@@ -746,6 +749,13 @@ async function run() {
     if (req.op === "stop") {
       stopping = true;
       reply({ ok: true, busy });
+      if (poke) poke();
+      return;
+    }
+    // 邸报（见 dibao.js）：手敲的“现在出一回门”、开关每天早上八点那一回
+    if (req.op === "dibao" || req.op === "dibao-set") {
+      if (stopping) return reply({ ok: false, text: "后台那一个正在停，等它停了再来。" });
+      dibaoReqs.push({ reply, conn, set: req.op === "dibao-set" ? !!req.on : null });
       if (poke) poke();
       return;
     }
@@ -773,7 +783,7 @@ async function run() {
       };
       const timer = setTimeout(done, ms);
       poke = () => {
-        if (stopping || (withRequests && requests.length)) done();
+        if (stopping || (withRequests && (requests.length || dibaoReqs.length))) done();
       };
       poke();
     });
@@ -794,6 +804,7 @@ async function run() {
   let door = null; // 笔记本那扇门（开过 door 才有）
   const quit = async (code, why) => {
     for (const x of requests.splice(0)) x.reply({ ok: false, text: "后台那一个停了，没叫成。" });
+    for (const x of dibaoReqs.splice(0)) x.reply({ ok: false, text: "后台那一个停了，这一回没办成。" });
     log(why);
     if (door) door.close();
     server.close();
@@ -916,9 +927,42 @@ async function run() {
         lastBeat = Date.now();
         lastKey = key;
       }
+      await dibaoTick(ctx);
     } catch (e) {
       if (!answered) req({ ok: false, text: "没叫成：" + errText(e) });
       throw e;
+    }
+  };
+
+  // 邸报（见 dibao.js）：手敲的先办；每天早上八点那一回开着（st.dibao）、到点了、今天还没出过，就出门。
+  // 出门以前先拉一遍最新的（单子她那头收藏的时候也会写那几份），拉不到这一回不出
+  const dibaoTick = async (ctx) => {
+    const reqs = dibaoReqs.splice(0);
+    for (const x of reqs.filter((r) => r.set != null)) {
+      st.dibao = x.set;
+      writeState(st);
+      log("邸报每天早上那一回：" + (x.set ? "开了" : "关了"));
+      x.reply({ ok: true, text: x.set ? "开了：每天早上八点以后出门打捞一回（这台电脑那时候没开着，就等它开了再去）。" : "关了：不再自己出门。手敲 dibao 还是能出一回。" });
+    }
+    const manual = reqs.filter((r) => r.set == null);
+    const answer = (r) => manual.forEach((x) => x.reply(r));
+    let auto = false;
+    if (!manual.length) {
+      if (!st.dibao || stopping || st.pending) return;
+      auto = !dueNow(readIndex(await store.get(DIBAO_KEY)), Date.now());
+      if (!auto) return;
+    }
+    try {
+      if (!(await pull())) return answer({ ok: false, text: "连不上云端，拉不到最新的，这一回先不出门。" });
+      lastPull = Date.now();
+      busy = true;
+      const r = await runDibao({ store, cloud, settings: ctx.settings, now: Date.now(), log, force: manual.length > 0 });
+      answer({ ok: true, text: dibaoReport(r) });
+    } catch (e) {
+      answer({ ok: false, text: "没出成：" + errText(e) });
+      throw e;
+    } finally {
+      busy = false;
     }
   };
 
@@ -1356,6 +1400,33 @@ async function wakeNow() {
   }
 }
 
+// ---------- 邸报：手敲的那几样 ----------
+// node kfs-alarm.mjs dibao        现在出一回门（不看钟点），把捞回来的印出来
+// node kfs-alarm.mjs dibao on     每天早上八点那一回开着        dibao off 关掉
+async function dibaoCmd() {
+  const sub = process.argv[3] || "";
+  if (sub && sub !== "on" && sub !== "off") {
+    say("用法：node kfs-alarm.mjs dibao | dibao on | dibao off");
+    process.exitCode = 1;
+    return;
+  }
+  const other = await ping();
+  if (!other || other.cmd !== "run") {
+    say("后台的闹钟没在跑（或者这会儿没应声）：先让它跑起来（status 看一眼），再敲这一句。");
+    process.exitCode = 1;
+    return;
+  }
+  if (!sub) say("出门了，一站一站敲过去，要几分钟…");
+  const r = await talk(sub ? { op: "dibao-set", on: sub === "on" } : { op: "dibao" }, { timeout: sub ? 20000 : 15 * 60 * 1000 });
+  if (r.reply && typeof r.reply.text === "string") {
+    say(r.reply.text);
+    if (r.reply.ok === false) process.exitCode = 1;
+    return;
+  }
+  say(r.timeout ? "后台那一个还没办完：过一会儿 status 看日志。" : "后台那一个不在了：再敲一遍。");
+  process.exitCode = 1;
+}
+
 async function stop() {
   const r = await stopBackground();
   if (!r) say("没在跑。");
@@ -1376,9 +1447,9 @@ async function uninstall() {
 }
 
 const cmd = process.argv[2] || "status";
-const table = { setup, run, status, wake: wakeNow, stop, uninstall, door: doorCmd };
+const table = { setup, run, status, wake: wakeNow, stop, uninstall, door: doorCmd, dibao: dibaoCmd };
 if (!table[cmd]) {
-  say("用法：node kfs-alarm.mjs setup | status | wake | stop | door | uninstall");
+  say("用法：node kfs-alarm.mjs setup | status | wake | stop | door | dibao | uninstall");
   process.exitCode = 1;
 } else {
   Promise.resolve(table[cmd]()).catch((e) => {
