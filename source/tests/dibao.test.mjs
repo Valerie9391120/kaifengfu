@@ -2,7 +2,7 @@
 import {
   DIBAO_KEY, itemKey, picKey, DAILY_MAX, KEEP_DAYS, HOUR, STOPS_MAX, TRIES_MAX, RETRY_GAP, SITE_REST, dayOf, daysApart, readIndex, packIndex, readItem, packItem,
   keepItem, unkeepItem, expired, prune, dueNow, pickStops, seenUrls, safeUrl, absUrl, normUrl, unescapeHtml, pageMeta, articleText, pageLinks, imageInfo, picOk,
-  PICK_SYSTEM, pickUser, parsePick, HEAD_SYSTEM, headUser, NEXT_SYSTEM, nextUser, parseHead, parseNext, splitChunks, tidyBody, textKey, CHUNK, PAGE_TEXT_MAX, BODY_MIN, PIC_RAW_MAX,
+  PICK_SYSTEM, pickUser, parsePick, HEAD_SYSTEM, headUser, NEXT_SYSTEM, nextUser, parseHead, parseNext, splitChunks, tidyBody, textKey, origKey, langOf, CHUNK, PAGE_TEXT_MAX, BODY_MIN, PIC_RAW_MAX,
 } from "../src/dibao.js";
 import { ROAD } from "../src/dibaoRoad.js";
 import { runDibao, dibaoReport, netGet, SMALL_MODEL } from "../alarm/dibao.js";
@@ -119,6 +119,8 @@ ok(tidyBody("甲  \r\n\n\n\n乙\u3000\n丙") === "甲\n\n乙\n丙", "译文收�
 ok(parseHead(`标题：题\n配图：要\n图注：一枚十七世纪的戒指，红石头嵌在金托上\n译文：\n${gist}`).cap === "一枚十七世纪的戒指，红石头嵌在金托上" && !("cap" in parseHead(`标题：题\n配图：不要\n图注：一枚戒指\n译文：\n${gist}`)) && !("cap" in parseHead(`标题：题\n配图：要\n图注：无\n译文：\n${gist}`)) && !("cap" in parseHead(`标题：题\n配图：要\n图注：（没有就不写这一行）\n译文：\n${gist}`))
   && Array.from(parseHead(`标题：题\n配图：要\n图注：${"长".repeat(90)}\n译文：\n${gist}`).cap).length === 40 && readItem(packItem({ ...it0, cap: "一枚戒指" })).cap === "一枚戒指" && HEAD_SYSTEM.includes("图注：") && HEAD_SYSTEM.includes("不要自己编") && HEAD_SYSTEM.includes("拿不准也留"),
   "图注：留图的时候才认，最多四十个字；写“无”的、照抄格式说明的不算；存得下");
+ok(parseHead(`标题：题\n配图：不要\n作者：Kenna Libes\n译文：\n${gist}`).by === "Kenna Libes" && !("by" in parseHead(`标题：题\n配图：不要\n作者：无\n译文：\n${gist}`)) && !("by" in parseHead(`标题：题\n译文：\n作者：正文里的一行\n${gist}`)) && readItem(packItem({ ...it0, by: "Kenna Libes" })).by === "Kenna Libes"
+  && HEAD_SYSTEM.includes("作者：") && HEAD_SYSTEM.includes("名字照原文的拼法") && HEAD_SYSTEM.includes("正文开头重复一遍的题目、作者栏"), "作者：网页上写了才有，名字照原文；正文开头重复的题目、作者栏、日期、分类不译进正文");
 const parts = splitChunks(["a".repeat(3000), "b".repeat(3000), "c".repeat(100), "d".repeat(12000), "e".repeat(10)].join("\n\n"));
 ok(CHUNK === 5000 && eq(parts.map((x) => x.length), [3000, 3102, 5000, 5000, 2000, 10]) && parts[1] === "b".repeat(3000) + "\n\n" + "c".repeat(100) && eq(splitChunks("短短一段"), ["短短一段"]) && eq(splitChunks(""), []),
   `切段：照段落切，一段五千字以内，一段自己就超了的才硬切（${parts.map((x) => x.length).join()}）`);
@@ -174,6 +176,8 @@ const NOW = at(2026, 12, 1, 8, 3);
   ok(r.ran && r.items.length === 3 && ix.days[day].ids.length === 3 && ix.days[day].tries === 1 && b.bodies.length === 6 && w.gets.length === 9, `捞够三份就回家：敲了三站，一站问两回小模型（挑、写），取三样（那一页、那一篇、图）（${w.gets.length}/${b.bodies.length}）`);
   ok(its.every((it) => it && it.day === day && it.pic === "raw" && /^https:\/\/\w\.example\.org\/articles\/number-2$/.test(it.url) && it.title.endsWith("站的一篇") && it.n === Array.from(BODY).length && !it.cut && !("gist" in it) && !("body" in it) && it.site.startsWith("站") && it.cat.startsWith("类")) && r.items.every((x) => store.m.get(picKey(x.id)).startsWith("data:image/png;base64,") && store.m.get(textKey(x.id)) === BODY),
     "存下的一份：小抄里是标题、出处、哪一类、原文网址（是它挑的那一条）、多少字；译文另存一条，图另存一条");
+  ok(its.every((it) => it.lang === "latin") && r.items.every((x) => store.m.get(origKey(x.id)).startsWith("Article /articles/number-2") && store.m.get(origKey(x.id)).includes("Body of article")), "原文也留一份（闹钟取下来的字），小抄里记着是西文：界面上切着看用");
+  ok(langOf("The ring of an alchemist was made in 1652.") === "latin" && langOf("葛饰北斋出生于两国，这是当时整个江户最为密集的地区。") === "zh" && langOf("河童は川に住む妖怪で、" + "きゅうりを好むと言われている。".repeat(4)) === "ja" && langOf("") === "latin" && langOf("Il Museo Egizio di Torino è il più antico museo") === "latin", "原文是哪种字：西文、中文、日文");
   ok(b.bodies.every((x) => x.model === SMALL_MODEL && !x.tools && !x.mcp_servers && x.max_tokens === 8000 && x.messages.length === 1) && b.bodies[1].messages[0].content[1].type === "image" && b.bodies[0].messages[0].content.length === 1, "问小模型：用的是小模型，一样工具都不带；写的那一回带着题图");
   ok(ix.seen.length === 3 && ix.seen.every((s) => s.d === day && s.s.endsWith(".example.org/")) && Math.abs(r.cost - 6 * (4000 * 0.1 + 200 * 0.5) / 1e6) < 1e-12 && SMALL_MODEL === "claude-haiku-5-5" && JSON.parse(store.m.get("kfs2:usage:2026-12")).cost === r.cost, `去过的记下了；花的钱记进这个月的账（$${r.cost}）`);
   ok(logs.some((l) => l.includes("捞回 3 份")) && dibaoReport(r).includes("捞回 3 份") && dibaoReport(r).includes("配了图。开头：") && dibaoReport(r).includes("https://") && dibaoReport(r).includes(`一共 ${Array.from(BODY).length} 个字`) && dibaoReport(r).length < 3 * 900 + 600 && !logs.some((l) => l.includes("巴特勒")),
@@ -201,8 +205,8 @@ const NOW = at(2026, 12, 1, 8, 3);
   const b3 = brain(); const w3 = world({ pics: picsAll }); const logs3 = [];
   await runDibao({ store, cloud: b3.cloud, settings: {}, now: at(2026, 12, 4, 8, 1), log: (l) => logs3.push(l), get: w3.get, road: road5 });
   const ix3 = readIndex(store.m.get(DIBAO_KEY));
-  ok(!ix3.days[day] && store.m.has(itemKey(keepId)) && store.m.has(picKey(keepId)) && store.m.has(textKey(keepId)) && !store.m.has(itemKey(dropId)) && !store.m.has(picKey(dropId)) && !store.m.has(textKey(dropId)) && store.m.has(itemKey(r2.items[0].id)) && logs3.some((l) => l.includes("清了 2 份")),
-    "过了三天：那一天从单子里去掉，没收藏的连译文连图一起删，收藏的那一份都留着；才两天的还在");
+  ok(!ix3.days[day] && store.m.has(itemKey(keepId)) && store.m.has(picKey(keepId)) && store.m.has(textKey(keepId)) && store.m.has(origKey(keepId)) && !store.m.has(itemKey(dropId)) && !store.m.has(picKey(dropId)) && !store.m.has(textKey(dropId)) && !store.m.has(origKey(dropId)) && store.m.has(itemKey(r2.items[0].id)) && logs3.some((l) => l.includes("清了 2 份")),
+    "过了三天：那一天从单子里去掉，没收藏的连译文、原文、图一起删，收藏的那一份都留着；才两天的还在");
 }
 { // 各种不顺
   const store = mkStore(); const w = world({ pics: { ...picsAll, "/img/b.png": smallPng }, fail: { a: "down", c: "thin", d: "nopic" } });
@@ -300,6 +304,13 @@ const NOW = at(2026, 12, 1, 8, 3);
   const r3 = await runDibao({ store: store3, cloud: w3.cloud, settings: {}, now: NOW, log: () => {}, get: w3.get, road: plain });
   ok(r3.items.length === 1 && r3.items[0].url === "https://p.example.org/more/other-article-2", "别的类：挑中了就读挑中的那一篇");
 }
+{ // 原文本来就是中文的：译文就是它，原文不另存
+  const zh = `<html><head><title>中文的一篇</title></head><body><article><p>${"葛饰北斋出生于两国，这是当时整个江户杂耍演出最为密集的地区。".repeat(40)}</p></article></body></html>`;
+  const store = mkStore();
+  const cloud = { callClaude: async (body) => ({ model: body.model, content: [{ type: "text", text: `标题：中文的一篇\n配图：不要\n译文：\n${BODY}` }], usage: { input_tokens: 1, output_tokens: 1 } }) };
+  const r = await runDibao({ store, cloud, settings: {}, now: NOW, log: () => {}, get: async (url) => ({ url, html: zh }), road: [{ cat: "日本", name: "中文站", org: "机构", about: "x", kind: "杂志", url: "https://zh.example.org/" }] });
+  ok(r.items.length === 1 && readItem(store.m.get(itemKey(r.items[0].id))).lang === "zh" && !store.m.has(origKey(r.items[0].id)) && store.m.has(textKey(r.items[0].id)), "原文是中文的：小抄里记着，原文不另存一份（没得切）");
+}
 { // 长文：一段一段译；太长的只译前面；后面哪一段没译成，前面的留着
   const long = (chars) => `<html><head><title>Long read</title></head><body><article>${Array.from({ length: Math.ceil(chars / 1000) }, (_, i) => `<p>${("Paragraph " + i + " of a long article. ").repeat(34).slice(0, 998)}</p>`).join("")}</article></body></html>`;
   const mk = (chars, nextSay) => {
@@ -321,7 +332,8 @@ const NOW = at(2026, 12, 1, 8, 3);
   ok(r2.items.length === 1 && readItem(store2.m.get(itemKey(r2.items[0].id))).cut === true && w2.asked.filter((x) => x.startsWith("next")).length <= Math.ceil(PAGE_TEXT_MAX / 4000) && dibaoReport(r2).includes("只译了前面"), `八万字的一篇：只译前三万六千字，记着没译完（问了 ${w2.asked.length} 回）`);
   const w3 = mk(12000, (n) => (n >= 4 ? "炸" : "")); const store3 = mkStore();
   const r3 = await runDibao({ store: store3, cloud: w3.cloud, settings: {}, now: NOW, log: () => {}, get: w3.get, road: one });
-  ok(r3.items.length === 1 && readItem(store3.m.get(itemKey(r3.items[0].id))).cut === true && store3.m.get(textKey(r3.items[0].id)).split("后面的一段。").length === 2 && r3.notes[0].includes("没译完"), "后面有一段没译成：前面译好的留着，记着没译完");
+  ok(r3.items.length === 1 && readItem(store3.m.get(itemKey(r3.items[0].id))).cut === true && store3.m.get(textKey(r3.items[0].id)).split("后面的一段。").length === 2 && r3.notes[0].includes("没译完") && Array.from(store3.m.get(origKey(r3.items[0].id))).length < 10500 && Array.from(store.m.get(origKey(r.items[0].id))).length > 11000,
+    "后面有一段没译成：前面译好的留着，记着没译完；原文也只留译了的那几段");
   ok(BODY_MIN === 300, "译出来不到三百字的不算一篇");
 }
 { // 取网页的那一手：不去的网址、跳到内网、不是网页的

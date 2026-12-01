@@ -12,9 +12,11 @@
 //   kfs2:dibao            { v: 1, days: { "2026-12-01": { at, ids: [...], tries, last } }, seen: [{ u, s, d }] }
 //                         days 只留最近几天的；seen 是去过的（u 那一篇的网址，s 路书上那一站的网址，d 哪天），只记网址不存内容
 //   kfs2:dibao:i:<编号>    一份的小抄：{ id, day, at, title, site, org, cat, url, pic, n, cut, keep }（头一晚的三份另有 gist）
-//                         n：译文多少字；cut：原文太长或者后面没译成，只译了前面；cap：图底下那一行说明（网页上有才有）
+//                         n：译文多少字；cut：原文太长或者后面没译成，只译了前面；cap：图底下那一行说明、by：作者（网页上有才有）
 //                         pic：有没有图（"raw" 是闹钟取回来的原图，还没压；1 是手机压过的）；keep：{ who: "her"|"him", at }，收藏了才有
 //   kfs2:dibao:t:<编号>    那一份的正文（译文，段和段之间空一行）。正文长，另放一条：列单子、翻收藏的时候不用把每篇都取出来
+//   kfs2:dibao:o:<编号>    那一份的原文（闹钟从网页上取下来的字，译了多少存多少；原文本来就是中文的不另存）。
+//                         她 12 月 1 日要的“右上角中英切换”用它；小抄里的 lang 记着原文是哪种字（"latin" 西文、"ja" 日文、"zh" 中文）
 //   kfs2:dibao:p:<编号>    那一份的图（data URL）
 // 收藏记在那一份自己身上（手机只写那一条，不跟闹钟抢着写单子）。过了三天：没收藏的连图一起删，收藏的留着（单子里没有它了，照 kfs2:dibao:i: 开头找）。
 //
@@ -27,6 +29,8 @@ export const DIBAO_ITEM = "kfs2:dibao:i:";
 export const DIBAO_PIC = "kfs2:dibao:p:";
 export const DIBAO_TEXT = "kfs2:dibao:t:";
 export const textKey = (id) => DIBAO_TEXT + id;
+export const DIBAO_ORIG = "kfs2:dibao:o:";
+export const origKey = (id) => DIBAO_ORIG + id;
 export const itemKey = (id) => DIBAO_ITEM + id;
 export const picKey = (id) => DIBAO_PIC + id;
 
@@ -40,6 +44,7 @@ export const SEEN_MAX = 600; // 去过的记多少条
 export const SITE_REST = 12; // 一站去过以后，隔几天再去
 export const TITLE_MAX = 40;
 export const CAP_MAX = 40; // 图底下那一行说明最多几个字
+export const BY_MAX = 60; // 作者那一行最多几个字
 export const GIST_MAX = 360;
 export const PAGE_TEXT_MAX = 36000; // 一篇文章最多译多少字（原文的字数；再长的只译前面，记 cut）
 export const CHUNK = 5000; // 一回交给小模型译多少字：那一头最多等一百五十秒，整篇一口气译不完，一段一段来
@@ -98,6 +103,8 @@ export function readItem(raw) {
     n: Number(d.n) || 0,
     ...(d.cut ? { cut: true } : {}),
     ...(d.cap ? { cap: clip(d.cap, CAP_MAX) } : {}),
+    ...(d.by ? { by: clip(d.by, BY_MAX) } : {}),
+    ...(d.lang === "latin" || d.lang === "ja" || d.lang === "zh" ? { lang: d.lang } : {}),
     site: clip(d.site, 60),
     org: clip(d.org, 60),
     cat: clip(d.cat, 12),
@@ -417,6 +424,15 @@ export function parsePick(text, n) {
   const i = parseInt(m[1], 10) - 1;
   return i >= 0 && i < n ? i : -1;
 }
+// 原文是哪种字（只看开头两千个字）：假名不少的是日文，汉字比拉丁字母多的是中文，别的当西文
+export function langOf(text) {
+  const t = Array.from(String(text || "")).slice(0, 2000).join("");
+  const kana = (t.match(/[\u3040-\u30ff]/g) || []).length;
+  const han = (t.match(/[\u4e00-\u9fff]/g) || []).length;
+  const latin = (t.match(/[A-Za-z\u00c0-\u024f]/g) || []).length;
+  if (kana >= 20 && kana + han > latin) return "ja";
+  return han > latin ? "zh" : "latin";
+}
 // 一篇文章的字切成几段（照段落切，不从一段中间劈开；一段自己就超了的才硬切）
 export function splitChunks(text, size = CHUNK) {
   const paras = String(text || "").split(/\n+/).map((x) => x.trim()).filter(Boolean);
@@ -454,7 +470,7 @@ const TRANSLATE_HOW = `怎么译：
 - 忠实，通顺，是给人读的中文，不是逐词硬翻；原文说了什么就译什么，不删、不加、不概括、不评论。
 - 照原文分段，段和段之间空一行；小标题单独占一行。
 - 人名、地名、书名头一回出现的时候，译名后面用括号附原文。
-- 不是正文的东西不译、直接略过：导航、订阅和捐款的话、广告、分享按钮、作者简介、相关阅读、评论区、夹在正文里的图片说明和图片版权。`;
+- 不是正文的东西不译、直接略过：导航、订阅和捐款的话、广告、分享按钮、作者简介、相关阅读、评论区、夹在正文里的图片说明和图片版权，还有正文开头重复一遍的题目、作者栏、发表和更新的日期、分类标签。`;
 export const HEAD_SYSTEM = `你在替一份叫“邸报”的私人小报把一篇外文文章译成中文。读报的人读中文，想读的是文章本身，不是摘要。
 
 下面是从一个网页上取下来的字（可能只是开头的一段，后面的另外给你）。先看它是不是一篇讲得出东西的文章：
@@ -470,6 +486,7 @@ ${TRANSLATE_HOW}
 标题：……
 配图：要  或者  配图：不要
 图注：……（没有就不写这一行）
+作者：……（网页上写了这篇是谁写的才写，名字照原文的拼法，不译；没有就不写这一行）
 译文：
 ……
 
@@ -499,7 +516,9 @@ export function parseHead(text) {
   if (title && body) {
     const pic = /(?:^|\n)[ \t>*-]*\**配图\**\s*[：:]\s*要/.test(head);
     const cap = clip((/(?:^|\n)[ \t>*-]*\**图注\**\s*[：:](.*)/.exec(head) || ["", ""])[1].replace(/\*+/g, "").replace(/[（(]没有[^）)]*[）)]/g, "").trim(), CAP_MAX);
-    return { title, pic, ...(pic && cap && !/^(无|没有)[。.]?$/.test(cap) ? { cap } : {}), body };
+    const by = clip((/(?:^|\n)[ \t>*-]*\**作者\**\s*[：:](.*)/.exec(head) || ["", ""])[1].replace(/\*+/g, "").replace(/[（(](网页上|没有)[^）)]*[）)]/g, "").trim(), BY_MAX);
+    const none = (x) => /^(无|没有|不详|未署名)[。.]?$/.test(x);
+    return { title, pic, ...(pic && cap && !none(cap) ? { cap } : {}), ...(by && !none(by) ? { by } : {}), body };
   }
   const no = /(?:^|\n)\s*不要\s*[：:]\s*(.*)/.exec(head);
   if (no) return { skip: clip(no[1], 60) || "不是文章" };

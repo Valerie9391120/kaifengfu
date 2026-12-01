@@ -11,7 +11,7 @@
 import { newId } from "../src/util.js";
 import { costOf, usageKey } from "../src/models.js";
 import {
-  DIBAO_KEY, DIBAO_ITEM, itemKey, picKey, textKey, PAGE_TEXT_MAX, BODY_MIN, splitChunks, HEAD_SYSTEM, headUser, NEXT_SYSTEM, nextUser, parseHead, parseNext, DAILY_MAX, STOPS_MAX, dayOf, readIndex, packIndex, readItem, packItem, expired, prune, dueNow, pickStops, seenUrls,
+  DIBAO_KEY, DIBAO_ITEM, itemKey, picKey, textKey, origKey, langOf, PAGE_TEXT_MAX, BODY_MIN, splitChunks, HEAD_SYSTEM, headUser, NEXT_SYSTEM, nextUser, parseHead, parseNext, DAILY_MAX, STOPS_MAX, dayOf, readIndex, packIndex, readItem, packItem, expired, prune, dueNow, pickStops, seenUrls,
   safeUrl, normUrl, pageMeta, articleText, pageLinks, imageInfo, picOk, PIC_RAW_MAX, PICK_SYSTEM, pickUser, parsePick,
 } from "../src/dibao.js";
 import { ROAD } from "../src/dibaoRoad.js";
@@ -129,6 +129,7 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
     await store.del(key);
     if (store.has(picKey(id))) await store.del(picKey(id));
     if (store.has(textKey(id))) await store.del(textKey(id));
+    if (store.has(origKey(id))) await store.del(origKey(id));
     cleared++;
   }
   if (cleared) log(`邸报：清了 ${cleared} 份过了三天、没收藏的`);
@@ -269,12 +270,16 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
           break;
         }
         const id = newId();
+        // 原文留一份（译了几段留几段），界面上切着看用；原文本来就是中文的，译文就是它，不另存
+        const lang = langOf(full);
+        const orig = lang === "zh" ? "" : parts.slice(0, bodies.length).join("\n\n");
         const withPic = !!(pic && head.pic);
         if (pic && !head.pic) picWhy = "小模型看了说不是这篇的配图";
-        const item = { id, day: today, at: Date.now(), title: head.title, site: stop.name, org: stop.org, cat: stop.cat, url: art.url, pic: withPic ? "raw" : 0, n, ...(cut ? { cut: true } : {}), ...(withPic && head.cap ? { cap: head.cap } : {}) };
+        const item = { id, day: today, at: Date.now(), title: head.title, site: stop.name, org: stop.org, cat: stop.cat, url: art.url, pic: withPic ? "raw" : 0, n, ...(cut ? { cut: true } : {}), ...(withPic && head.cap ? { cap: head.cap } : {}), ...(head.by ? { by: head.by } : {}), lang };
         if (!dry) {
           if (withPic) await store.set(picKey(id), `data:${pic.mime};base64,${pic.data}`);
           await store.set(textKey(id), text);
+          if (orig) await store.set(origKey(id), orig);
           await store.set(itemKey(id), packItem(item));
         }
         items.push({ ...item, body: text });
@@ -322,7 +327,7 @@ export function dibaoReport(r) {
   // 印给她看的只有开头一小段（看看译得怎么样）；整篇存在存档里，等界面接上了在邸报里读
   for (const it of r.items) {
     const head = Array.from(it.body || it.gist || "");
-    lines.push("", `【${it.cat}】${it.title}`, `  ${it.site}（${it.org}）`, `  ${it.url}`, `  一共 ${it.n || head.length} 个字${it.cut ? "（原文太长或者后面没译成，只译了前面）" : ""}，${it.pic ? `配了图${it.cap ? `（图注：${it.cap}）` : ""}` : "没配图"}。开头：`, "  " + head.slice(0, 280).join("").replace(/\n+/g, "\n  ") + (head.length > 280 ? "……" : ""));
+    lines.push("", `【${it.cat}】${it.title}`, `  ${it.site}（${it.org}）${it.by ? `　作者：${it.by}` : ""}`, `  ${it.url}`, `  一共 ${it.n || head.length} 个字${it.cut ? "（原文太长或者后面没译成，只译了前面）" : ""}，${it.pic ? `配了图${it.cap ? `（图注：${it.cap}）` : ""}` : "没配图"}。开头：`, "  " + head.slice(0, 280).join("").replace(/\n+/g, "\n  ") + (head.length > 280 ? "……" : ""));
   }
   if (r.err) lines.push("", "问小模型的那一头不通：" + r.err);
   return lines.join("\n");
