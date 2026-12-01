@@ -294,7 +294,7 @@ def run(browser):
            f"刘海、底下那一条照手机量的递进去（框里的 env() 是 0）：画面铺满整屏，左上角那颗让开刘海（{safe}）")
         gone = fr.evaluate("['pill', 'hint', 'tag'].map((id) => { const e = document.getElementById(id); return !e || getComputedStyle(e).display === 'none'; })"
                            ".concat([getComputedStyle(document.getElementById('back'), '::before').content === 'none'])")
-        ok(gone == [True, True, True, True], f"顶上没有“案上”、底下没有那两行提示、点了东西不冒名字；返回后头没有原来那一大团暗（12 月 1 日起是南衙统一的那颗，只垫一圈很淡的暗光）（{gone}）")
+        ok(gone == [True, True, True, True], f"顶上没有“案上”、底下没有那两行提示、点了东西不冒名字；返回后头没有那一团暗（纯箭头，同南衙统一的那颗）（{gone}）")
         fonts = fr.evaluate("[...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.getAttribute('href'))")
         ok(any(re.match(r"\./wenkai-[0-9a-f]{10}\.css$", f) for f in fonts) and any(re.match(r"\./jinhui-[0-9a-f]{10}\.css$", f) for f in fonts), f"字：霞鹜文楷切好的那一份、藏音匣的刻本体（{fonts}）")
         csp = fr.evaluate("document.querySelector('meta[http-equiv=Content-Security-Policy]').content")

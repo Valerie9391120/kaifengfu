@@ -45,10 +45,9 @@
   #tag { position: absolute; left: 0; top: 0; margin: 0; transform: translate(-50%, -50%); color: var(--paper); white-space: nowrap; pointer-events: none; font-size: 16px; letter-spacing: .4em; padding-left: .4em;
     text-shadow: 0 0 2px rgba(10, 7, 5, .95), 0 0 7px rgba(10, 7, 5, .8), 0 0 16px rgba(10, 7, 5, .6), 0 0 26px rgba(255, 236, 200, .16); opacity: 0; transition: opacity .14s ease; }
   #tag.on { opacity: .97; }
-  /* 返回：南衙里统一的那一个（卿卿 12 月 1 日定的，见 src/ui/BackBtn.jsx 深色那一款）：浅色细“<”，底下垫一圈很淡的暗光 */
-  #back { position: absolute; left: 10px; top: 8px; z-index: 2; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; color: rgba(247, 240, 228, .96); opacity: .82; display: grid; place-items: center; cursor: pointer;
-    background: radial-gradient(closest-side, rgba(12, 8, 6, .46) 0%, rgba(12, 8, 6, .3) 50%, rgba(12, 8, 6, 0) 100%); }
-  #back svg { width: 18px; height: 18px; filter: drop-shadow(0 0 1px rgba(12, 8, 6, .85)) drop-shadow(0 1px 3px rgba(12, 8, 6, .55)); }
+  /* 返回：南衙里统一的那一个（见 src/ui/BackBtn.jsx 深色那一款）：浅色细“<”，纯箭头，只贴着笔画描一圈细暗边 */
+  #back { position: absolute; left: 10px; top: 8px; z-index: 2; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; color: rgba(247, 240, 228, .96); opacity: .82; display: grid; place-items: center; cursor: pointer; background: transparent; }
+  #back svg { width: 18px; height: 18px; filter: drop-shadow(0 0 1px rgba(12, 8, 6, .9)) drop-shadow(0 1px 1.5px rgba(12, 8, 6, .55)); }
   #wind { position: absolute; right: 8px; top: 10px; min-height: 44px; padding: 0 10px 0 12px; border: 0; border-radius: 4px; background: transparent; color: var(--paper); font: inherit; font-size: 15px; letter-spacing: .2em; cursor: pointer; opacity: 0; transition: opacity .5s ease; }
   #stage.ready #wind { opacity: .94; }
   #wind:focus-visible, #back:focus-visible { outline: 2px solid var(--wall); outline-offset: -2px; }

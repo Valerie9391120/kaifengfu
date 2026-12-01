@@ -460,9 +460,9 @@ patch("kNote.textContent=o&&o.note!=null?o.note:f.note;",
 patch('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>',
       '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 3.5 L6 9 L11.5 14.5"></path></svg></button>',
       "返回的箭头")
-html = html.replace("</head>", "<style>#stage #back{left:max(10px,var(--safe-left,env(safe-area-inset-left,0px)));top:calc(var(--safe-top,env(safe-area-inset-top,0px)) + 8px);width:40px;height:40px;padding:0;border-radius:50%;color:rgba(247,240,228,.96);opacity:.82;display:grid;place-items:center;"
-                    "background:radial-gradient(closest-side,rgba(12,8,6,.46) 0%,rgba(12,8,6,.3) 50%,rgba(12,8,6,0) 100%)}#stage #back::before{content:none;display:none}"
-                    "#stage #back svg{width:18px;height:18px;filter:drop-shadow(0 0 1px rgba(12,8,6,.85)) drop-shadow(0 1px 3px rgba(12,8,6,.55))}</style>\n</head>", 1)
+html = html.replace("</head>", "<style>#stage #back{left:max(10px,var(--safe-left,env(safe-area-inset-left,0px)));top:calc(var(--safe-top,env(safe-area-inset-top,0px)) + 8px);width:40px;height:40px;padding:0;border-radius:50%;color:rgba(247,240,228,.96);opacity:.82;display:grid;place-items:center;background:transparent}"
+                    "#stage #back::before{content:none;display:none}"
+                    "#stage #back svg{width:18px;height:18px;filter:drop-shadow(0 0 1px rgba(12,8,6,.9)) drop-shadow(0 1px 1.5px rgba(12,8,6,.55))}</style>\n</head>", 1)
 html = html.replace("<title>古风书房庭院</title>", "<title>狐宇宙</title>") if "<title>古风书房庭院</title>" in html else die("标题")
 
 # 公开仓库：页面上摆得出来的字里不许有说到她的话、哪天几点（碰上了停下来，照着改那一页）

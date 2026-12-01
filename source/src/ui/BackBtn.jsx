@@ -2,7 +2,8 @@
 // 照藏音匣那一个（她 10 月 16 日定的）：没有底、没有字、一道很淡的细“<”，摆在同一个地方、一样大。
 //
 // 浅色的页（闲笔集、图画院、邸报）：深色的线，很淡。
-// 深色照片的页（狐宇宙、秘戏钱匣、并蒂莲）：浅色的线，底下垫一圈很淡的暗光，不然被背景吃掉。
+// 深色照片的页（狐宇宙、秘戏钱匣、并蒂莲）：浅色的线，纯箭头，只贴着笔画描一圈细暗边，落在梨花上也看得见
+//   （原来底下垫过一圈很淡的暗光；她 11 月 5 日就要过书案上的是纯箭头，12 月 1 日 20:50 定了三页都纯箭头）。
 //
 // 框里自己画的那几页（藏音匣 cangyin/style.js、拼豆作 pindou/style.js、书案 static/desk/desk.html、邸报 static/dibao/page.html）
 // 不走这个组件，照这里的数抄过去：位置 左 max(10px, 安全区) / 上 安全区 + 8px，点的地方 40×40，箭头 18×18、线宽 1.6
@@ -22,13 +23,12 @@ const BASE = {
   padding: 0,
 };
 
-// 深色那一款的暗光：一圈从里往外淡掉的暗色，再给线本身描一道细影
-const HALO = "radial-gradient(closest-side, rgba(12,8,6,0.46) 0%, rgba(12,8,6,0.3) 50%, rgba(12,8,6,0) 100%)";
-const LINE_SHADOW = "drop-shadow(0 0 1px rgba(12,8,6,0.85)) drop-shadow(0 1px 3px rgba(12,8,6,0.55))";
+// 深色那一款：只给线本身描一圈贴着笔画的细暗边（同书案原来那一颗）
+const LINE_SHADOW = "drop-shadow(0 0 1px rgba(12,8,6,0.9)) drop-shadow(0 1px 1.5px rgba(12,8,6,0.55))";
 
 export function BackBtn({ onClick, dark = false, color, label = "返回", className = "", style }) {
   const look = dark
-    ? { color: color || "rgba(247,240,228,0.96)", opacity: 0.82, background: HALO }
+    ? { color: color || "rgba(247,240,228,0.96)", opacity: 0.82 }
     : { color: color || "currentColor", opacity: 0.38 };
   return (
     <button onClick={onClick} aria-label={label} className={`kfs-tap kfs-back ${className}`.trim()} style={{ ...BASE, ...look, ...style }}>
