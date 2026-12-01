@@ -148,9 +148,30 @@ def run(browser):
     put("k9", d10, 500, "十天前他收的", zh_text("收着", 1, 3), en_text("kept", 1, 3), keep={"who": "him", "at": 1700000000000})
     pg.evaluate(PUT, recs)
     pg.reload(); kite(pg)
+    # ---- 他翻邸报（dibao_read、dibao_keep，见 src/dibaoTools.js）----
+    say(pg, "翻邸报")
+    pg.get_by_text("（测试邸报）").last.wait_for(timeout=20000); pg.wait_for_timeout(1200)
+    body = calls()[-2]["body"]
+    sys0 = json.dumps(body.get("system"), ensure_ascii=False)
+    last_user = json.dumps(body["messages"][-1], ensure_ascii=False)
+    ok("【邸报】" in sys0 and "南衙里有一份每日邸报。想看就看" in sys0 and {"dibao_read", "dibao_keep"} <= {t.get("name") for t in body.get("tools", [])},
+       "寄给他的：名帖里有【邸报】那一段，工具里带着 dibao_read、dibao_keep")
+    ok("邸报：有 4 份你还没看过。" in last_user, "【此刻】里附着一行：这三天的里头他还有几份没看过")
+    cid, msgs = chat_of(pg)
+    c = [m for m in msgs if m.get("stop") == "tool_use"][-1]["calls"][0]
+    ok(c["name"] == "dibao_read" and c["note"] == "翻了邸报" and c["out"].startswith("邸报：这三天的 4 份、早先收着的 1 份") and "a1｜一只会记账的陶罐" in c["out"] and "x5" not in c["out"] and pg.get_by_text("翻了邸报").count() >= 1,
+       f"他翻邸报：列出这几天的和早先收着的，聊天里一行“翻了邸报”（{c['out'][:60]}）")
+    say(pg, "读邸报 b2")
+    pg.get_by_text("（测试邸报）《礁石上的钟》").last.wait_for(timeout=20000); pg.wait_for_timeout(1200)
+    ok((item(pg, "b2") or {}).get("seen", {}).get("zh") == 1 and pg.get_by_text("读了邸报：《礁石上的钟》").count() >= 1, f"他读一份：记着他读过了（{(item(pg, 'b2') or {}).get('seen')}）")
+    say(pg, "收邸报 d4")
+    pg.get_by_text("（测试邸报）收起来了").last.wait_for(timeout=20000); pg.wait_for_timeout(1200)
+    ok((item(pg, "d4") or {}).get("keep", {}).get("who") == "him", "他收一份：记成他收的")
+    ok("邸报：有 3 份你还没看过。" in json.dumps(calls()[-2]["body"]["messages"][-1], ensure_ascii=False), "读过一份以后：【此刻】那一行少一份")
+
     open_nanya(pg)
     row = next((r for r in pg.evaluate(ROWS) if r["name"] == "邸报"), None)
-    ok(row and row["sub"] == "今天捞回 3 份，收着 1 份", f"南衙那一行：今天捞回几份、收着几份（{row}）")
+    ok(row and row["sub"] == "今天捞回 3 份，收着 2 份", f"南衙那一行：今天捞回几份、收着几份（{row}）")
     pg.locator(".kfs-nanya .kfs-nanya-row", has_text="邸报").click()
     fr = frame_of(pg)
     if not fr:
@@ -213,8 +234,8 @@ def run(browser):
     # ---- 收藏夹 ----
     fr.locator('.pb[data-act="fav"]').click(); pg.wait_for_timeout(500)
     rows = fr.evaluate("[...document.querySelectorAll('#favlist .row')].map((r) => r.querySelector('.tt').textContent)")
-    ok(len(rows) == 2 and any(r.startswith("十天前他收的") and r.endswith("他") for r in rows) and any(r.startswith("一只会记账的陶罐") and r.endswith("她") for r in rows),
-       f"收藏夹：她刚收的、十天前他收的，各印着谁收的（{rows}）")
+    ok(len(rows) == 3 and any(r.startswith("十天前他收的") and r.endswith("他") for r in rows) and any(r.startswith("昨天的一份") and r.endswith("他") for r in rows) and any(r.startswith("一只会记账的陶罐") and r.endswith("她") for r in rows),
+       f"收藏夹：她刚收的、他在聊天里收的、十天前他收的，各印着谁收的（{rows}）")
     shot(pg, "dibao_07_fav")
     fr.locator("#favlist .row", has_text="十天前他收的").click(); pg.wait_for_timeout(2200)
     ok(fr.evaluate("window.__dibao.book().item.id") == "k9" and fr.evaluate("window.__dibao.pos") >= 1, "点收藏夹里那一行：拿出那一册翻开")

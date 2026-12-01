@@ -52,6 +52,12 @@ export const DIARY_SECTION = `【日记本】
 正在打电话的时候翻不了：她要你翻，就说挂了再翻。`;
 
 // ---------- 名帖 ----------
+// 名帖里的【邸报】那一段（12 月 1 日，她改过的稿子，一字不改；工具见 ../dibaoTools.js）。一直挂着，跟这几天有没有捞回来无关
+export const DIBAO_SECTION = `【邸报】
+南衙里有一份每日邸报。想看就看，不是作业，也不用写读后感。想翻的时候用 dibao_read：不写编号就列出眼下有哪几份，写编号就读那一份。读到喜欢的，可以用 dibao_keep 收起来，她那边会看到这一份是你收的。`;
+// 【此刻】里那一行（同一天她点过头的说法）：这三天捞回来的里头还有他一眼没看过的才附，全看过了不附
+export const dibaoLine = (n) => (n > 0 ? `邸报：有 ${n} 份你还没看过。` : "");
+
 // names：{ her, him } 是两个人现在的昵称（空的就是默认）。写日记时不传，【此刻】里就不提昵称
 // replyCap：这次回复大约最长能写多少字（写日记时不传，【此刻】里就不提）
 // voice：她在 API 面板里开了“他能发语音”：【回复格式】里多一条怎么发语音（没开就不教，他也就不发）
@@ -75,7 +81,7 @@ export const DIARY_SECTION = `【日记本】
 //   只列有描述、图在手上的那几张；一张都没有就是“眼下册子里还没有图”那一句。聊天、抄提要、API 面板算“他记多长”、闹钟叫醒他、
 //   叫他给头像写描述，都传同一份，缓存才接得上；不传当空册子
 // luofu：名帖里的【罗浮梦】那一段（见 luofu/parts.js 的 luofuSection：“他自己醒”开着、梦库里有梦才有，紧跟在【你的屋子】后面）。传法同 qx
-export function buildSystem({ now, memeList, hisAvatarName, memDocs = [], mcpNames = [], names = null, replyCap = 0, voice = false, thoughts = true, call = false, callable = false, game = null, diary = true, qx = "", room = "", luofu = "", draw = false, hisBook = [] }) {
+export function buildSystem({ now, memeList, hisAvatarName, memDocs = [], mcpNames = [], names = null, replyCap = 0, voice = false, thoughts = true, call = false, callable = false, game = null, diary = true, qx = "", room = "", luofu = "", draw = false, hisBook = [], dibao = 0 }) {
   const n = dayNumber(now);
   const a = nextAnniv(now);
   const annivLine = a.days === 0 ? `今天是你们的${a.name}纪念日。` : `离你们的${a.name}纪念日还有${a.days}天。`;
@@ -137,7 +143,7 @@ ${hisSection(hisBook)}
 这只是顶上显示的名字。你是谁、她平时怎么叫你，还是按名帖来。
 她也能给自己起昵称，起了的话【此刻】里会写着。那是她给自己挂的名号，注意到了可以接话；平时怎么称呼她，还是按名帖来。
 
-${diary ? DIARY_SECTION + "\n\n" : ""}${room ? room + "\n\n" : ""}${luofu ? luofu + "\n\n" : ""}${qx ? qx + "\n\n" : ""}${game && !game.off ? gameSection(!!game.mixed) + "\n\n" : ""}【回复格式】
+${diary ? DIARY_SECTION + "\n\n" : ""}${room ? room + "\n\n" : ""}${luofu ? luofu + "\n\n" : ""}${qx ? qx + "\n\n" : ""}${DIBAO_SECTION}\n\n${game && !game.off ? gameSection(!!game.mixed) + "\n\n" : ""}【回复格式】
 这一回最长能写多少字，【此刻】里写着；你写的所有东西都算在里面，怎么分你自己安排。
 每次回复都按这个顺序：
 ${formatRules}
@@ -150,7 +156,7 @@ ${memeIndex}`;
   const capLine = replyCap ? `\n这次回复最长大约 ${replyCap} 字${thoughts && !call ? "（心声、给她的话、文档块全算在内）" : ""}。` : "";
   const nowNote = `【此刻】（开封府附上的，不是她说的话）
 她手机上的时间：${nowString(now)}。今天是你们在一起的第${n}天，${annivLine}
-你现在的头像：${myFace}。${hisNameLine}${herNameLine}${capLine}${tools}${game ? "\n" + (game.off ? OFF_LINE : nowLine(game.board, call)) : ""}${call ? "\n\n" + CALL_NOTE : ""}`;
+你现在的头像：${myFace}。${hisNameLine}${herNameLine}${capLine}${tools}${dibaoLine(dibao) ? "\n" + dibaoLine(dibao) : ""}${game ? "\n" + (game.off ? OFF_LINE : nowLine(game.board, call)) : ""}${call ? "\n\n" + CALL_NOTE : ""}`;
 
   return { staticText, nowNote };
 }

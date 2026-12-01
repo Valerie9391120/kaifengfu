@@ -31,6 +31,7 @@ import { newId, fmtChars } from "./util.js";
 import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, memePic, setMemePic, newMemesFrom, parseReadme } from "./memes.js";
 import { MEME_BOOK_KEY, memePicKey, PIC_SIDE, isOwnMeme, readMemeBook, packMemeBook, withExtras, usable, lookupMeme, settleMemes, addMeme, describeMeme, freeName, nameTaken, dropMemes, frontMemes, parseMemeDesc, MEME_DESC_RULE, memeDescRedo, memeDescDup, MEME_DESC_LEAD } from "./memeBook.js";
 import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "./bookTools.js";
+import { DIBAO_TOOLS, DIBAO_NAMES, isDibaoCall, runDibaoCalls, cutDibao, dibaoIo, unreadDibao } from "./dibaoTools.js";
 import { MemeBook } from "./panels/MemeBook.jsx";
 import { urlToThumb, fileToPhoto, fileToMeme, dataUrlToPhoto } from "./images.js";
 import { DEFAULT_MODEL, modelLabel, costOf, money, usageKey, windowOf, thinksFirst } from "./models.js";
@@ -181,7 +182,7 @@ const STEP_GRACE = 2 * 60 * 1000; // 别的设备发的那一回、回来的是�
 const CUT_CALL = "没执行：这一回的回话没写完整（多半是写到长度上限被截断了），这一步没下。要下的话重新调一次。";
 const CUT_DIARY = "没翻：这一回的回话没写完整（多半是写到长度上限被截断了），日记没替你翻。要翻的话重新调一次。";
 // 他回话里认哪几样工具是要开封府在手机上替他办的：江湖棋局那四样、翻日记那几样、秘戏钱匣里抽签那一样、回屋那两样、翻梦廊那一样（MCP 的那头自己办，不归这里）
-const CALL_NAMES = new Set([...GAME_NAMES, ...DIARY_NAMES, ...QX_NAMES, ...ROOM_NAMES, ...LUOFU_LOOK_NAMES, ...BOOK_NAMES]);
+const CALL_NAMES = new Set([...GAME_NAMES, ...DIARY_NAMES, ...QX_NAMES, ...ROOM_NAMES, ...LUOFU_LOOK_NAMES, ...BOOK_NAMES, ...DIBAO_NAMES]);
 // 烤进包里的那一批表情包（只要名字那几样；图在 MEME_MAP 里）：表情包库从没动过的时候就是它们（见 memeBook.js）
 const BAKED_MEMES = MEME_DATA.map((m) => ({ file: m.file, name: m.name, text: m.text, tone: m.tone }));
 // 这一回是不是这台设备发的（江湖棋局那段原来只写 dev；10 月 18 日起每一回都写 from）
@@ -2161,6 +2162,8 @@ export default function App({ account = {} }) {
             ? cutLuofuLook(c)
             : isBookCall(c)
             ? cutBook(c)
+            : isDibaoCall(c)
+            ? cutDibao(c)
             : { ...c, out: CUT_CALL, err: true, card: [] }
         );
     }
@@ -2217,6 +2220,8 @@ export default function App({ account = {} }) {
     if (him.calls.some((c) => isLuofuLookCall(c) && typeof c.out !== "string")) him.calls = await runLookCalls(him.calls, () => store.get(LUOFU_STATE));
     // 翻表情包库、翻他的头像册（见 bookTools.js）：两本都在这台手机上，只读
     if (him.calls.some((c) => isBookCall(c) && typeof c.out !== "string")) him.calls = await runBookCalls(him.calls, async () => ({ memes: memeViewRef.current, avatars: hisBookRef.current }));
+    // 翻邸报、收邸报（见 dibaoTools.js）：邸报就在这台手机的存档里；写的只有收藏、读过的记号（时间用他这一条的，两台设备替他办，写的一样）
+    if (him.calls.some((c) => isDibaoCall(c) && typeof c.out !== "string")) him.calls = await runDibaoCalls(him.calls, dibaoIo(store, dibaoDay(Date.now()), him.ts || Date.now()));
     if (!needsRun(him)) return true;
     // 剩下的是江湖棋局那几样
     if (chat && !isOn(chat)) {
@@ -2368,6 +2373,7 @@ export default function App({ account = {} }) {
       luofu: luofuSection(lfPoolRef.current, wakeOn(st)), // 他屋里那张床（罗浮梦）：“他自己醒”开着、梦库里有梦才有这一段，一个字不变（见 luofu/parts.js）
       draw: !!st.draw, // 他能画画（API 面板里的开关，默认关着；见 draw.js）
       hisBook: hisBookRef.current, // 他的头像册：【你的头像】那一段照它拼（见 hisBook.js）
+      dibao: unreadDibao(listDibao(), dibaoDay(Date.now())), // 邸报里这三天的他还有几份没看过：【此刻】里附一行（见 dibaoTools.js），名帖一个字不动
     });
     // 任务标记（见 fox.js）：“他自己醒”开着的时候，平常的对话里【此刻】后面附一段，他知道能定个闹钟到点来找她。在记号后面，名帖一个字不动
     const tasks = wakeOn(st) && !isFoxChat(opts.chat) && !isGameChat(opts.chat);
@@ -2401,7 +2407,7 @@ export default function App({ account = {} }) {
       // 江湖棋局的四样工具排在最前头，翻日记的几样跟着（日记共读，见 diaryTools.js：随时带着），秘戏钱匣里抽签那一样再跟着（也随时带着，见 qx/pool.js），
       // 回屋看一眼、留换装便签那两样再跟着（也随时带着，见 room.js），翻梦廊那一样再跟着（也随时带着，只能看，见 luofu/parts.js），MCP 的排最后。
       // 三种写法都带：摘掉 MCP 的那一种也带着，对话里有他调过的，不带那边不认
-      const tools = (game ? GAME_TOOLS.slice() : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS);
+      const tools = (game ? GAME_TOOLS.slice() : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS, DIBAO_TOOLS);
       if (at.mcp) {
         body.mcp_servers = mcps.map((m, i) => {
           const s = { type: "url", url: m.url, name: mcpSlug(m.name, i) };
@@ -4535,7 +4541,7 @@ export default function App({ account = {} }) {
       messages: [{ role: "user", content: ask.content }],
     };
     // 工具照聊天时一样带着（排在名帖前头，带着才接得上聊天时写下的缓存：江湖棋局那四样、翻日记那三样），只是这一回不许调
-    recapBody.tools = (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS);
+    recapBody.tools = (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS, DIBAO_TOOLS);
     recapBody.tool_choice = { type: "none" };
     // 从这儿起成没成都记一笔流水账（见 logRecap）
     const t0 = Date.now();
@@ -5207,7 +5213,7 @@ export default function App({ account = {} }) {
           { type: "text", text: descRule(e.label) + (redo && described(e) ? "\n\n" + descRedo(e.look, e.mood) : "") },
         ],
         messages: [{ role: "user", content: [{ type: "text", text: descLead(e.label) }, dataUrlBlock(e.av.data)] }],
-        tools: (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS),
+        tools: (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS, DIBAO_TOOLS),
         tool_choice: { type: "none" },
       };
       data = await askRecap(body);
@@ -5295,7 +5301,7 @@ export default function App({ account = {} }) {
             { type: "text", text: MEME_DESC_RULE + (extra ? "\n\n" + extra : "") },
           ],
           messages: [{ role: "user", content: [{ type: "text", text: MEME_DESC_LEAD }, dataUrlBlock(pic)] }],
-          tools: (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS),
+          tools: (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS, DIBAO_TOOLS),
           tool_choice: { type: "none" },
         };
         const data = await askRecap(body);

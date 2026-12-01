@@ -14,6 +14,7 @@
 //   kfs2:dibao:i:<编号>    一份的小抄：{ id, day, at, title, site, org, cat, url, pic, n, cut, keep }（头一晚的三份另有 gist）
 //                         n：译文多少字；cut：原文太长或者后面没译成，只译了前面；cap：图底下那一行说明、by：作者（网页上有才有）
 //                         pic：有没有图（"raw" 是闹钟取回来的原图，还没压；1 是手机压过的）；keep：{ who: "her"|"him", at }，收藏了才有
+//                         seen：他看没看过 { at, zh, orig }（译文、原文各读到第几回，见 dibaoTools.js）
 //                         rd：读到哪儿了 { l: "zh"|"orig", c: 第几段译的（从 0 起）, f: 在那一段里走了几成 }，读到最后一折就去掉（她 12 月 1 日要的：合上再翻开接着读）
 //   kfs2:dibao:t:<编号>    那一份的正文（译文，段和段之间空一行；一段一段译的，段和段之间另夹一个分页符 \f，原文那边夹在同样的地方，
 //                         12 月 1 日以后捞的才有）。正文长，另放一条：列单子、翻收藏的时候不用把每篇都取出来
@@ -114,6 +115,7 @@ export function readItem(raw) {
     pic: d.pic === "raw" ? "raw" : d.pic ? 1 : 0,
     ...(keep ? { keep } : {}),
     ...(readRd(d.rd) ? { rd: readRd(d.rd) } : {}),
+    ...(readSeen(d.seen) ? { seen: readSeen(d.seen) } : {}),
   };
 }
 export const packItem = (it) => JSON.stringify({ v: 1, ...it });
@@ -125,6 +127,14 @@ export function readRd(d) {
   const f = Number(d.f);
   if (!l || !(c >= 0) || c > 999 || !(f >= 0)) return null;
   return { l, c, f: Math.min(1, Math.round(f * 10000) / 10000) };
+}
+// 他看没看过（12 月 1 日她要的，见 dibaoTools.js）：{ at, zh: 译文读到第几回, orig: 原文读到第几回 }
+export function readSeen(d) {
+  if (!d || typeof d !== "object") return null;
+  const n = (v) => Math.max(0, Math.min(999, Math.floor(Number(v)) || 0));
+  const zh = n(d.zh), orig = n(d.orig);
+  if (!zh && !orig) return null;
+  return { at: Number(d.at) || 0, ...(zh ? { zh } : {}), ...(orig ? { orig } : {}) };
 }
 // 一段一段译的分界（见最上面 kfs2:dibao:t:）
 export const CHUNK_MARK = "\f";
