@@ -1,8 +1,9 @@
 // =====================================================
-// 邸报的路书：出门逛的时候照着走的一张单子（按主题整理的大学、博物馆、科研机构、学会的科普和资料站）。
+// 邸报的路书：出门逛的时候照着走的一张单子（按主题整理的大学、博物馆、科研机构、学会、知识杂志的科普和资料站）。
 // 只是个方向：小模型从这里挑地方出门，顺着网页里的链接走到单子外面也算（见 dibao.js）。
-// 一行是 [哪一类, 站名, 谁办的, 讲些什么, 是哪种东西, 网址]。头九类是主要的站；“专题”那一类是站里头单独的入口。
-// 这张单子是整理好的原样搬进来的（整理日期 2026-10-19），没有一个一个去试过还开不开着。
+// 一行是 [哪一类, 站名, 谁办的, 讲些什么, 是哪种东西, 网址, 是不是标了星]。标了星的是“优先读”的，同一类里先去。
+// “专题”那一类是站里头单独的入口；头九类是 2026-10-19 整理的，后五类（百科、地理、动物、现代医学、古埃及）是 2026-12-01 添的。
+// 原样搬进来的，没有一个一个去试过还开不开着；有几家写着“部分订阅”，碰上要付钱才看得全的，小模型会说不是文章。
 // =====================================================
 export const ROAD = [
   ["综合", "OpenLearn · History & The Arts", "英国开放大学（The Open University）", "世界历史、艺术、哲学、宗教、音乐、文学；免费文章和课程", "文章/课程", "https://www.open.edu/openlearn/history-the-arts/all-content"],
@@ -129,4 +130,43 @@ export const ROAD = [
   ["专题", "Dr. Butler and the Quest for the Philosophers’ Stone", "美国科学史研究所", "17世纪炼金术士、哲人之石与科学证据", "专题", "https://www.sciencehistory.org/stories/magazine/dr-butler-and-the-quest-for-the-philosophers-stone/"],
   ["专题", "Magical Transmutations: Alchemical and Grimoire Imagery", "瓦尔堡研究所", "炼金术图像与魔法书图像的交叉研究", "专题", "https://warburg.sas.ac.uk/news-events/events/work-progress-spring-2025-magical-transmutations-mutual-influences-alchemical-grimoire-imagery-early"],
   ["专题", "Giambattista Della Porta: An Italian Magus", "瓦尔堡研究所", "文艺复兴自然魔法与自然哲学", "专题", "https://warburg.sas.ac.uk/news-events/blogs/giambattista-della-porta-italian-magus-warburg-institute"],
-].map(([cat, name, org, about, kind, url]) => ({ cat, name, org, about, kind, url }));
+  ["百科", "Smithsonian Magazine", "史密森尼学会", "世界历史、自然、考古、艺术、科学与医学故事", "知识杂志", "https://www.smithsonianmag.com/", 1],
+  ["百科", "National Geographic", "国家地理媒体", "自然地理、动物、探险、历史、考古、健康与科学；部分订阅", "图文杂志", "https://www.nationalgeographic.com/", 1],
+  ["百科", "National Geographic Kids", "国家地理少儿品牌", "动物图鉴、科学、历史、太空、趣味知识与测验", "少儿百科", "https://kids.nationalgeographic.com/"],
+  ["百科", "Geographical", "英国皇家地理学会官方杂志", "地貌、生态、文化、地理探险及全球议题；部分订阅", "图文杂志", "https://geographical.co.uk/", 1],
+  ["百科", "ScienceDaily", "ScienceDaily 科学新闻网站", "大学及科研机构研究新闻；注意部分内容源于机构新闻稿", "科研资讯", "https://www.sciencedaily.com/"],
+  ["百科", "Science News Explores", "Society for Science 非营利机构", "面向青少年及一般读者的科学新发现、概念解释与专题；搜索结果可确认，自动访问受限", "科普杂志", "https://www.snexplores.org/"],
+  ["百科", "Zooniverse", "Adler Planetarium、牛津大学等合作团队", "参与真实科研，如辨认动物影像、整理历史资料与天文图像；项目随时间变动", "公民科学互动平台", "https://www.zooniverse.org/"],
+  ["地理", "NASA Earth Observatory", "美国国家航空航天局 NASA", "卫星影像、火山、沙漠、冰川、河流、气候与地貌变化", "卫星图文科普", "https://science.nasa.gov/earth/earth-observatory/", 1],
+  ["地理", "Discovering Geology", "英国地质调查局 BGS", "岩石矿物、火山、板块构造、侵蚀、冰川与地质年代", "地质百科", "https://www.bgs.ac.uk/discovering-geology/"],
+  ["地理", "Science Explorer", "美国地质调查局 USGS", "地震、火山、河流、海岸、矿产、水资源与地图", "科研科普/数据", "https://www.usgs.gov/science/science-explorer"],
+  ["地理", "Eos", "美国地球物理学会 AGU", "地球科学、气候、海洋、行星与科研新闻；另有简体中文栏目", "学会科学杂志", "https://eos.org/"],
+  ["地理", "NOAA Ocean Exploration", "美国国家海洋和大气管理局 NOAA", "深海探测、海底地貌、未知生物、科研航次与直播（航次期间）", "探险记录/科普", "https://oceanexplorer.noaa.gov/expeditions/", 1],
+  ["地理", "Nautilus Live", "Ocean Exploration Trust", "深海生物、海底地质与水下考古；航次直播与往期视频", "科研探险/视频", "https://nautiluslive.org/"],
+  ["动物", "bioGraphic", "加州科学院创办的自然科学杂志", "野生动物、生态系统、生物多样性、自然摄影与纪录短片", "图文科学杂志", "https://biographic.com/", 1],
+  ["动物", "San Diego Zoo Animals & Plants", "圣迭戈动物园野生动物联盟", "哺乳类、鸟类、两栖爬行类、鱼类、节肢动物、植物及栖息地", "动物植物图鉴", "https://animals.sandiegozoo.org/", 1],
+  ["动物", "Animal Diversity Web", "密歇根大学相关动物学教育项目", "物种分布、形态、行为、繁殖、食性、栖息地、分类；部分条目由学生编写", "动物学百科", "https://animaldiversity.org/"],
+  ["动物", "All About Birds", "康奈尔大学鸟类学实验室", "鸟类行为、分布、识别、鸣声及摄影；图鉴以北美物种为主", "鸟类图鉴/科普", "https://www.allaboutbirds.org/guide"],
+  ["动物", "BBC Wildlife / Discover Wildlife", "BBC Wildlife 杂志", "野生动物习性、动物观察、自然保护及纪录片相关内容；部分订阅", "知识杂志", "https://www.discoverwildlife.com/"],
+  ["动物", "Mongabay", "非营利环境新闻机构 Mongabay", "雨林、海洋、野生动物、新物种、生态保护及环境新闻", "环境科学资讯", "https://news.mongabay.com/"],
+  ["现代医学", "NIH Research Matters", "美国国立卫生研究院 NIH", "新药、再生医学、免疫、脑科学、临床与基础研究的每周摘要", "官方科研解读", "https://www.nih.gov/news-events/nih-research-matters", 1],
+  ["现代医学", "Stanford Medicine News Center", "斯坦福大学医学院", "医学新发现、癌症、神经疾病、基因技术、临床研究", "大学科研新闻", "https://med.stanford.edu/news.html", 1],
+  ["现代医学", "Harvard Medical School News & Research", "哈佛大学医学院", "医学基础研究、疾病机制、免疫、衰老、治疗技术", "大学科研新闻", "https://hms.harvard.edu/news"],
+  ["现代医学", "Nature · Medical Research", "Nature Portfolio", "医学研究论文、研究亮点、评论；部分内容订阅", "学术论文/研究资讯", "https://www.nature.com/subjects/medical-research"],
+  ["现代医学", "Nature Medicine", "Nature Portfolio", "转化医学、临床试验、精准医学及新疗法；部分论文付费", "专业学术期刊", "https://www.nature.com/nm/"],
+  ["现代医学", "Cancer Currents", "美国国家癌症研究所 NCI", "癌症研究、新疗法、免疫治疗、临床试验与筛查", "官方研究博客", "https://www.cancer.gov/news-events/cancer-currents-blog"],
+  ["现代医学", "STAT · Medical Research", "STAT 医学新闻媒体", "生物科技、基因疗法、药物研发与医疗行业；部分文章付费", "专业新闻", "https://www.statnews.com/topic/medical-research/"],
+  ["现代医学", "Cochrane · Our Evidence", "Cochrane 国际循证医学组织", "系统综述及通俗语言摘要，用于了解多项研究综合后的证据与局限", "循证医学知识库", "https://www.cochrane.org/evidence", 1],
+  ["现代医学", "FDA · News & Events for Human Drugs", "美国食品药品监督管理局 FDA", "药物监管、审批与安全动态；美国监管结论不等于欧盟审批", "官方监管资讯", "https://www.fda.gov/drugs/news-events-human-drugs"],
+  ["古埃及", "ARCE Resource Library", "美国埃及研究中心 ARCE", "古埃及女性、丧葬、书信、宗教、珠宝、文字、法老与日常生活", "学者科普文章", "https://arce.org/resource-library/", 1],
+  ["古埃及", "Digital Giza", "哈佛大学 Giza Project", "吉萨金字塔、墓葬、考古照片、发掘档案与三维重建", "数字考古/3D", "https://giza.fas.harvard.edu/", 1],
+  ["古埃及", "Theban Mapping Project", "开罗美国大学与 ARCE 合作项目", "帝王谷墓葬、平面图、壁画及底比斯遗址；主站自动访问受限，ARCE 项目说明可确认", "墓葬地图/数字考古", "https://thebanmappingproject.com/"],
+  ["古埃及", "Amarna Project", "英国阿玛尔纳考古团队", "阿肯那顿、阿玛尔纳城市遗址、宗教变革及平民生活", "考古项目/发掘资料", "https://www.amarnaproject.com/", 1],
+  ["古埃及", "Ancient Egypt Research Associates", "AERA 非营利考古机构", "吉萨发掘、金字塔建造者聚落、考古季新闻、研究出版物", "考古研究/动态", "https://aeraweb.org/"],
+  ["古埃及", "UCLA Encyclopedia of Egyptology", "加州大学洛杉矶分校埃及学百科项目", "由专业学者撰写并同行评审的古埃及文化、社会、宗教、历史与考古词条", "学术百科", "https://www.uee.ucla.edu/"],
+  ["古埃及", "Griffith Institute", "牛津大学格里菲斯研究所", "图坦卡蒙发掘档案、早期埃及学家的笔记、照片与研究工具", "研究档案/数字馆藏", "https://www.griffith.ox.ac.uk/", 1],
+  ["古埃及", "Digital Egypt for Universities", "伦敦大学学院 Petrie Museum", "古埃及历史时间线、地图、器物、社会生活与遗址三维复原；早期教学网站存档", "大学知识库", "https://www.ucl.ac.uk/museums-static/digitalegypt/"],
+  ["古埃及", "Museo Egizio", "意大利都灵埃及博物馆", "莎草纸、木乃伊、棺椁、文物、考古考察、数字铭文和研究项目", "博物馆/数字馆藏", "https://www.museoegizio.it/en/", 1],
+  ["古埃及", "Discover Egypt’s Monuments", "埃及旅游与文物部", "官方遗址介绍、各历史时期、文物、博物馆与发现新闻", "官方科普/考古动态", "https://egymonuments.gov.eg/"],
+  ["古埃及", "Egyptologists’ Electronic Forum", "埃及学交流论坛 EEF", "每周汇总古埃及考古发现、学术出版、展览与讲座；属于资讯索引", "学术通讯", "https://www.egyptologyforum.org/"],
+].map(([cat, name, org, about, kind, url, star]) => ({ cat, name, org, about, kind, url, ...(star ? { star: true } : {}) }));

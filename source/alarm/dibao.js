@@ -1,17 +1,18 @@
 // =====================================================
 // 邸报：出门打捞的那一回（见 src/dibao.js 开头的说明；她 2026 年 11 月 30 日定的）。
-// 闹钟自己去取网页（不借她的浏览器、不花 Tavily 的点数），把取回来的字交给小模型挑一篇、写成一份；
+// 闹钟自己去取网页（不借她的浏览器、不花 Tavily 的点数），把取回来的字交给小模型挑一篇、整篇译成中文；
 // 小模型手里没有工具，它回的话只照 src/dibao.js 那几行格式认，去哪个网址只从闹钟自己抽的链接单子里按号取。
 //
 // 一回：先清过期的 → 照路书挑几站依次去敲 → 每站：取那一页、抽链接、叫小模型挑一篇 → 取那一篇、抽字抽图 →
-//       叫小模型写成一份（连图一起看：是不是这篇自己的配图）→ 存。捞够 DAILY_MAX 份就回家。
-// 取不到的、空手的站跳过，不算数；一站最多问小模型两回。
+//       头一段连题图交给小模型：是不是文章、起中文标题、图是不是这篇自己的配图、把这一段译出来 → 后面几段接着译 → 存。
+//       捞够 DAILY_MAX 份就回家。取不到的、空手的站跳过，不算数。
+// 一篇分段译：问那一头最多等一百五十秒，整篇一口气译不完（CHUNK 一段）。后面哪一段没译成，前面的照样留着，记 cut。
 // =====================================================
 import { newId } from "../src/util.js";
 import { costOf, usageKey } from "../src/models.js";
 import {
-  DIBAO_KEY, DIBAO_ITEM, itemKey, picKey, DAILY_MAX, STOPS_MAX, dayOf, readIndex, packIndex, readItem, packItem, expired, prune, dueNow, pickStops, seenUrls,
-  safeUrl, normUrl, pageMeta, articleText, pageLinks, imageInfo, picOk, PIC_RAW_MAX, PICK_SYSTEM, pickUser, parsePick, WRITE_SYSTEM, writeUser, parseWrite,
+  DIBAO_KEY, DIBAO_ITEM, itemKey, picKey, textKey, PAGE_TEXT_MAX, BODY_MIN, splitChunks, HEAD_SYSTEM, headUser, NEXT_SYSTEM, nextUser, parseHead, parseNext, DAILY_MAX, STOPS_MAX, dayOf, readIndex, packIndex, readItem, packItem, expired, prune, dueNow, pickStops, seenUrls,
+  safeUrl, normUrl, pageMeta, articleText, pageLinks, imageInfo, picOk, PIC_RAW_MAX, PICK_SYSTEM, pickUser, parsePick,
 } from "../src/dibao.js";
 import { ROAD } from "../src/dibaoRoad.js";
 
@@ -127,6 +128,7 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
     if (it && !expired(it, today)) continue;
     await store.del(key);
     if (store.has(picKey(id))) await store.del(picKey(id));
+    if (store.has(textKey(id))) await store.del(textKey(id));
     cleared++;
   }
   if (cleared) log(`邸报：清了 ${cleared} 份过了三天、没收藏的`);
@@ -137,7 +139,7 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
   let cc = 0;
   const ask = async (system, content) => {
     // 上限放宽：新的小模型会先想一阵再写，想的那些字也算在里头（同 src/models.js 的 thinksFirst 那一说）
-    const body = { model, max_tokens: 2000, system: [{ type: "text", text: system }], messages: [{ role: "user", content }] };
+    const body = { model, max_tokens: 8000, system: [{ type: "text", text: system }], messages: [{ role: "user", content }] };
     asks++;
     let data;
     if (settings.route === "laptop") {
@@ -189,11 +191,14 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
         }
         seen.add(normUrl(art.url));
         ix.seen.push({ u: art.url, s: stop.url, d: today });
-        const text = articleText(art.html);
-        if (Array.from(text).length < 600) {
+        const full = articleText(art.html, PAGE_TEXT_MAX + 1);
+        if (Array.from(full).length < 600) {
           note("取回来的字太少（多半是要跑脚本才出内容的页）");
           break;
         }
+        // 太长的只译前面（记 cut）；切成几段，一段一段交给小模型
+        let cut = Array.from(full).length > PAGE_TEXT_MAX;
+        const parts = splitChunks(cut ? Array.from(full).slice(0, PAGE_TEXT_MAX).join("") : full);
         const meta = pageMeta(art.html, art.url);
         // 题图：先取下来量一量，像样的才交给小模型看。没配上的记一句为什么（手敲试的时候印给她看）
         let pic = null;
@@ -209,40 +214,64 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
             picWhy = "题图没取到（" + String((e && e.message) || e).slice(0, 40) + "）";
           }
         }
-        const content = [{ type: "text", text: writeUser(stop, link, meta.title, text) }];
+        const content = [{ type: "text", text: headUser(stop, link, meta.title, parts[0], parts.length) }];
         if (pic) content.push({ type: "image", source: { type: "base64", media_type: pic.mime, data: pic.data } });
-        let written;
+        let head;
         try {
-          written = parseWrite(await ask(WRITE_SYSTEM, content));
+          head = parseHead(await ask(HEAD_SYSTEM, content));
         } catch (e) {
           if (!pic || FATAL.has(e.code) || e.code === "laptop" || e.code === "unreachable" || e.code === "auth") throw e;
           // 带着图问没成（那一头不收这张图）：不带图再问一回，这一份就不配图
           pic = null;
           picWhy = "带着图问小模型没成";
-          written = parseWrite(await ask(WRITE_SYSTEM, [content[0]]));
+          head = parseHead(await ask(HEAD_SYSTEM, [content[0]]));
         }
-        if (!written) {
+        if (!head) {
           note("小模型没照格式写");
           break;
         }
-        if (written.skip) {
+        if (head.skip) {
           // 挑中的是个栏目页：从它上面再挑一回（只多走这一层）
           if (!depth && pageLinks(art.html, art.url).filter((l) => !seen.has(normUrl(l.url))).length >= 4) {
-            note("挑中的不是文章（" + written.skip + "），往里再走一层");
+            note("挑中的不是文章（" + head.skip + "），往里再走一层");
             page = art;
             continue;
           }
-          note("不是文章（" + written.skip + "）");
+          note("不是文章（" + head.skip + "）");
+          break;
+        }
+        // 后面几段接着译。哪一段没译成：前面的留着，到这儿为止（那一头整个不通的照旧往外抛，这一站算没去成）
+        const bodies = [head.body];
+        for (let k = 1; k < parts.length; k++) {
+          let more = "";
+          try {
+            more = parseNext(await ask(NEXT_SYSTEM, [{ type: "text", text: nextUser(head.title, k + 1, parts.length, parts[k]) }]));
+          } catch (e) {
+            if (FATAL.has(e.code) || e.code === "laptop" || e.code === "unreachable" || e.code === "auth") throw e;
+          }
+          if (!more) {
+            cut = true;
+            break;
+          }
+          bodies.push(more);
+        }
+        const text = bodies.join("\n\n");
+        const n = Array.from(text).length;
+        if (n < BODY_MIN) {
+          note("译出来的字太少，不算一篇");
           break;
         }
         const id = newId();
-        const withPic = !!(pic && written.pic);
-        if (pic && !written.pic) picWhy = "小模型看了说不是这篇的配图";
-        const item = { id, day: today, at: Date.now(), title: written.title, gist: written.gist, site: stop.name, org: stop.org, cat: stop.cat, url: art.url, pic: withPic ? "raw" : 0 };
-        if (withPic && !dry) await store.set(picKey(id), `data:${pic.mime};base64,${pic.data}`);
-        if (!dry) await store.set(itemKey(id), packItem(item));
-        items.push(item);
-        note(`捞到一份《${item.title}》${withPic ? "（有图）" : `（没配图：${picWhy}）`}`);
+        const withPic = !!(pic && head.pic);
+        if (pic && !head.pic) picWhy = "小模型看了说不是这篇的配图";
+        const item = { id, day: today, at: Date.now(), title: head.title, site: stop.name, org: stop.org, cat: stop.cat, url: art.url, pic: withPic ? "raw" : 0, n, ...(cut ? { cut: true } : {}) };
+        if (!dry) {
+          if (withPic) await store.set(picKey(id), `data:${pic.mime};base64,${pic.data}`);
+          await store.set(textKey(id), text);
+          await store.set(itemKey(id), packItem(item));
+        }
+        items.push({ ...item, body: text });
+        note(`捞到一份《${item.title}》，译了 ${n} 个字${parts.length > 1 ? `（分 ${bodies.length} 段${cut ? "，没译完" : ""}）` : ""}${withPic ? "，有图" : `，没配图：${picWhy}`}`);
         done = true;
       }
     } catch (e) {
@@ -283,7 +312,11 @@ export function dibaoReport(r) {
   if (!r.ran) return { early: "还没到早上八点。", done: "今天的三份已经捞齐了。", wait: "刚出过一回门没捞着，过一个钟头再去。", spent: "今天出了三回门都空手，明天再去。" }[r.why] || "这一回没出门。";
   const lines = [`${r.dry ? "试着出了一回门（什么都没存）" : "出了一回门"}：捞回 ${r.items.length} 份，问了小模型 ${r.asks} 回${r.cost > 0 ? `，花了 $${r.cost.toFixed(4)}` : ""}。`];
   for (const n of r.notes) lines.push("  · " + n);
-  for (const it of r.items) lines.push("", `【${it.cat}】${it.title}`, `  ${it.site}（${it.org}）`, `  ${it.gist}`, `  ${it.url}`, it.pic ? "  （配了图）" : "  （没配图）");
+  // 印给她看的只有开头一小段（看看译得怎么样）；整篇存在存档里，等界面接上了在邸报里读
+  for (const it of r.items) {
+    const head = Array.from(it.body || it.gist || "");
+    lines.push("", `【${it.cat}】${it.title}`, `  ${it.site}（${it.org}）`, `  ${it.url}`, `  一共 ${it.n || head.length} 个字${it.cut ? "（原文太长或者后面没译成，只译了前面）" : ""}，${it.pic ? "配了图" : "没配图"}。开头：`, "  " + head.slice(0, 280).join("").replace(/\n+/g, "\n  ") + (head.length > 280 ? "……" : ""));
+  }
   if (r.err) lines.push("", "问小模型的那一头不通：" + r.err);
   return lines.join("\n");
 }
