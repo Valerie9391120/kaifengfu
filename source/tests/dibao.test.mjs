@@ -109,7 +109,7 @@ ok(parseWrite(`好的。\n**标题**：《巴特勒医生和哲人石》\n**讲�
 ok(eq(parseWrite("不要：这是栏目页，只有一堆链接"), { skip: "这是栏目页，只有一堆链接" }) && parseWrite("不要：").skip === "不是文章" && parseWrite("这个网页挺有意思的") === null && parseWrite("标题：有题目\n讲了什么：太短") === null && parseWrite("") === null, "不是文章的那一行；什么都没照格式写的、讲得太短的不算");
 ok(Array.from(parseWrite(`标题：${"长".repeat(80)}\n讲了什么：${"讲".repeat(900)}\n配图：要`).title).length === 40 && Array.from(parseWrite(`标题：题\n讲了什么：${"讲".repeat(900)}\n配图：要`).gist).length === 360, "标题最多四十个字，讲了什么最多三百六十个字");
 ok(parseWrite(`<心声>我想想</心声>\n标题：巴特勒医生和哲人石\n讲了什么：${gist}\n配图：要`).title === "巴特勒医生和哲人石", "前面带着心声的也认");
-ok(PICK_SYSTEM.includes("只回一行") && PICK_SYSTEM.includes("选：无") && PICK_SYSTEM.includes("一律不理") && WRITE_SYSTEM.includes("标题：") && WRITE_SYSTEM.includes("讲了什么：") && WRITE_SYSTEM.includes("配图：要") && WRITE_SYSTEM.includes("不要：") && WRITE_SYSTEM.includes("一律不理") && WRITE_SYSTEM.includes("原文没有的不要编"),
+ok(PICK_SYSTEM.includes("只回一行") && PICK_SYSTEM.includes("选：无") && PICK_SYSTEM.includes("一律不理") && WRITE_SYSTEM.includes("标题：") && WRITE_SYSTEM.includes("讲了什么：") && WRITE_SYSTEM.includes("配图：要") && WRITE_SYSTEM.includes("不要：") && WRITE_SYSTEM.includes("一律不理") && WRITE_SYSTEM.includes("原文没有的不要编") && WRITE_SYSTEM.includes("只有开头一小段后面要去别处才看得全") && WRITE_SYSTEM.includes("“这一页”“这里取到的”"),
   "写给小模型的两段：格式、不编、网页上冲着它说的话不理");
 ok(writeUser(stop, { text: "x" }, "The Title", "正文").includes("网页的题目：The Title") && writeUser(stop, { text: "链接上的字" }, "", "正文").includes("网页的题目：链接上的字"), "给它看的那一篇：出处、题目、取下来的字");
 
@@ -166,6 +166,12 @@ const NOW = at(2026, 12, 1, 8, 3);
   // 手敲的：满了三份也不捞
   const forced = await runDibao({ store, cloud: b.cloud, settings: {}, now: NOW + 3600000, log: () => {}, get: w.get, road: road5, force: true });
   ok(!forced.ran && forced.why === "done", "手敲的那一回：今天满了三份就不捞了");
+  // 试着玩的那一回：今天满了也能出，什么都不存、不记
+  const snap = JSON.stringify([...store.m.entries()].filter(([k]) => !k.startsWith("kfs2:usage")));
+  const bt = brain(); const wt = world({ pics: picsAll });
+  const tried = await runDibao({ store, cloud: bt.cloud, settings: {}, now: NOW + 3600000, log: () => {}, get: wt.get, road: road5, dry: true });
+  ok(tried.ran && tried.dry && tried.items.length >= 1 && JSON.stringify([...store.m.entries()].filter(([k]) => !k.startsWith("kfs2:usage"))) === snap && dibaoReport(tried).startsWith("试着出了一回门（什么都没存）"),
+    `试着出一回（dibao try）：今天满了三份也能出，捞到的只印出来，单子、那几份、去过的记录一个字没动（${tried.items.length}）`);
   // 第二天：去过的那几篇不再挑
   const b2 = brain(); const w2 = world({ pics: picsAll });
   const r2 = await runDibao({ store, cloud: b2.cloud, settings: {}, now: at(2026, 12, 2, 8, 1), log: () => {}, get: w2.get, road: road5 });
@@ -228,6 +234,32 @@ const NOW = at(2026, 12, 1, 8, 3);
   const cloud = { callClaude: async (body) => { if (body.messages[0].content.length > 1 && n++ === 0) throw Object.assign(new Error("Could not process image"), { code: "bad" }); return b.cloud.callClaude(body); } };
   const r = await runDibao({ store, cloud, settings: {}, now: NOW, log: () => {}, get: w.get, road: road5 });
   ok(r.items.length === 3 && r.items[0].pic === 0 && r.items[1].pic === "raw", "带着图问没成：不带图再问一回，那一份不配图，后面的照常");
+}
+{ // 挑中的是个栏目页：往里再走一层（只走一层）；没配上图的写明为什么
+  const hub = `<html><body><main><p>${"Section intro text. ".repeat(60)}</p>${[1, 2, 3, 4, 5].map((i) => `<a href="/deep/piece-${i}">A deeper article title number ${i}</a>`).join("")}</main></body></html>`;
+  const mk = (deepIsHub) => {
+    const gets = []; const asked = [];
+    const get = async (url, opt = {}) => {
+      gets.push(url); const u = new URL(url);
+      if (opt.kind === "pic") return { url, bytes: smallPng, type: "image/png" };
+      if (u.pathname === "/") return { url, html: listHtml(u.hostname) };
+      if (u.pathname.startsWith("/articles/")) return { url, html: hub };
+      return { url, html: deepIsHub ? hub.replace(/deep\/piece/g, "deeper/piece") : artHtml(u.pathname, "https://" + u.hostname + "/img/x.png") };
+    };
+    const cloud = { callClaude: async (body) => { const sys = body.system[0].text; const user = body.messages[0].content[0].text; asked.push(sys === PICK_SYSTEM ? "pick" : "write");
+      const text = sys === PICK_SYSTEM ? "选：3" : user.includes("Section intro text") ? "不要：这是栏目页" : `标题：里头的一篇\n讲了什么：${gist}\n配图：要`;
+      return { model: body.model, content: [{ type: "text", text }], usage: { input_tokens: 1, output_tokens: 1 } }; } };
+    return { get, gets, asked, cloud };
+  };
+  const one = [road5[0]];
+  const w = mk(false); const store = mkStore();
+  const r = await runDibao({ store, cloud: w.cloud, settings: {}, now: NOW, log: () => {}, get: w.get, road: one });
+  ok(r.items.length === 1 && r.items[0].url === "https://a.example.org/deep/piece-3" && eq(w.asked, ["pick", "write", "pick", "write"]) && r.notes.some((n) => n.includes("往里再走一层")) && readIndex(store.m.get(DIBAO_KEY)).seen.length === 2,
+    `挑中的是个栏目页：从它上面再挑一回，读到了里头那一篇（${r.items[0] && r.items[0].url}）`);
+  ok(r.items[0].pic === 0 && r.notes.some((n) => n.includes("没配图：题图太小或者是细长条（64×64）")), "没配上图的写明为什么（手敲试的时候看得见）");
+  const w2 = mk(true); const store2 = mkStore();
+  const r2 = await runDibao({ store: store2, cloud: w2.cloud, settings: {}, now: NOW, log: () => {}, get: w2.get, road: one });
+  ok(r2.items.length === 0 && eq(w2.asked, ["pick", "write", "pick", "write"]) && r2.notes.filter((n) => n.includes("往里再走一层")).length === 1 && r2.notes.some((n) => n.endsWith("不是文章（这是栏目页）")), "里头那一层还是栏目页：不再往里走，这一站空手");
 }
 { // 取网页的那一手：不去的网址、跳到内网、不是网页的
   let threw = "";

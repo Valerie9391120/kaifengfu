@@ -755,7 +755,7 @@ async function run() {
     // 邸报（见 dibao.js）：手敲的“现在出一回门”、开关每天早上八点那一回
     if (req.op === "dibao" || req.op === "dibao-set") {
       if (stopping) return reply({ ok: false, text: "后台那一个正在停，等它停了再来。" });
-      dibaoReqs.push({ reply, conn, set: req.op === "dibao-set" ? !!req.on : null });
+      dibaoReqs.push({ reply, conn, set: req.op === "dibao-set" ? !!req.on : null, dry: !!req.dry });
       if (poke) poke();
       return;
     }
@@ -956,7 +956,7 @@ async function run() {
       if (!(await pull())) return answer({ ok: false, text: "连不上云端，拉不到最新的，这一回先不出门。" });
       lastPull = Date.now();
       busy = true;
-      const r = await runDibao({ store, cloud, settings: ctx.settings, now: Date.now(), log, force: manual.length > 0 });
+      const r = await runDibao({ store, cloud, settings: ctx.settings, now: Date.now(), log, force: manual.length > 0, dry: manual.length > 0 && manual.every((x) => x.dry) });
       answer({ ok: true, text: dibaoReport(r) });
     } catch (e) {
       answer({ ok: false, text: "没出成：" + errText(e) });
@@ -1402,11 +1402,12 @@ async function wakeNow() {
 
 // ---------- 邸报：手敲的那几样 ----------
 // node kfs-alarm.mjs dibao        现在出一回门（不看钟点），把捞回来的印出来
+// node kfs-alarm.mjs dibao try    试着出一回（什么都不存、不算今天的，今天满了三份也能试；调那两段话的时候用）
 // node kfs-alarm.mjs dibao on     每天早上八点那一回开着        dibao off 关掉
 async function dibaoCmd() {
   const sub = process.argv[3] || "";
-  if (sub && sub !== "on" && sub !== "off") {
-    say("用法：node kfs-alarm.mjs dibao | dibao on | dibao off");
+  if (sub && sub !== "on" && sub !== "off" && sub !== "try") {
+    say("用法：node kfs-alarm.mjs dibao | dibao try | dibao on | dibao off");
     process.exitCode = 1;
     return;
   }
@@ -1416,8 +1417,9 @@ async function dibaoCmd() {
     process.exitCode = 1;
     return;
   }
-  if (!sub) say("出门了，一站一站敲过去，要几分钟…");
-  const r = await talk(sub ? { op: "dibao-set", on: sub === "on" } : { op: "dibao" }, { timeout: sub ? 20000 : 15 * 60 * 1000 });
+  const go = !sub || sub === "try";
+  if (go) say("出门了，一站一站敲过去，要几分钟…");
+  const r = await talk(go ? { op: "dibao", dry: sub === "try" } : { op: "dibao-set", on: sub === "on" }, { timeout: go ? 15 * 60 * 1000 : 20000 });
   if (r.reply && typeof r.reply.text === "string") {
     say(r.reply.text);
     if (r.reply.ok === false) process.exitCode = 1;

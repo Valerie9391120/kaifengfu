@@ -11,7 +11,7 @@ import { newId } from "../src/util.js";
 import { costOf, usageKey } from "../src/models.js";
 import {
   DIBAO_KEY, DIBAO_ITEM, itemKey, picKey, DAILY_MAX, STOPS_MAX, dayOf, readIndex, packIndex, readItem, packItem, expired, prune, dueNow, pickStops, seenUrls,
-  safeUrl, normUrl, pageMeta, articleText, pageLinks, imageInfo, picOk, PICK_SYSTEM, pickUser, parsePick, WRITE_SYSTEM, writeUser, parseWrite,
+  safeUrl, normUrl, pageMeta, articleText, pageLinks, imageInfo, picOk, PIC_RAW_MAX, PICK_SYSTEM, pickUser, parsePick, WRITE_SYSTEM, writeUser, parseWrite,
 } from "../src/dibao.js";
 import { ROAD } from "../src/dibaoRoad.js";
 
@@ -106,19 +106,20 @@ const b64 = (bytes) => Buffer.from(bytes).toString("base64");
 // 出一回门。回 { ran, why, items, notes, cost, asks }：
 //   ran 是 false 的时候 why 说为什么没出（"early"、"done"、"wait"、"spent"）；force 是手敲的那一回（不看钟点、不看今天出过没有，捞到的添在今天的后面，满了三份就不捞）
 // get 是取网页的那一手（测试里换成假的）；ask 是问小模型的那一手
-export async function runDibao({ store, cloud, settings = {}, now = Date.now(), log = () => {}, force = false, get = netGet, road = ROAD }) {
+// dry 是试着玩的那一回（node kfs-alarm.mjs dibao try）：照样出门、照样问小模型，可什么都不存、不算今天的、不记去过哪儿，只把捞到的印出来（调那两段话的时候用）
+export async function runDibao({ store, cloud, settings = {}, now = Date.now(), log = () => {}, force = false, dry = false, get = netGet, road = ROAD }) {
   let ix = readIndex(await store.get(DIBAO_KEY));
   const today = dayOf(now);
   const why = dueNow(ix, now);
   const have = (ix.days[today] && ix.days[today].ids) || [];
-  if (!force && why) return { ran: false, why, items: [], notes: [] };
-  if (have.length >= DAILY_MAX) return { ran: false, why: "done", items: [], notes: [] };
+  if (!force && !dry && why) return { ran: false, why, items: [], notes: [] };
+  if (!dry && have.length >= DAILY_MAX) return { ran: false, why: "done", items: [], notes: [] };
 
   // 先清过期的：单子里过了三天的那几天去掉；那几天的、还有散在外头的，没收藏的连图一起删
   const pr = prune(ix, today);
   ix = pr.index;
   let cleared = 0;
-  for (const key of store.keys(DIBAO_ITEM)) {
+  for (const key of dry ? [] : store.keys(DIBAO_ITEM)) {
     const id = key.slice(DIBAO_ITEM.length);
     const it = readItem(await store.get(key));
     const listed = Object.values(ix.days).some((d) => d.ids.includes(id));
@@ -153,80 +154,97 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
   };
 
   const rec = ix.days[today] || { at: 0, ids: [], tries: 0, last: 0 };
-  const stops = pickStops(ix, today, rec.tries, road, STOPS_MAX);
+  const stops = pickStops(ix, today, dry ? 1000 + (Math.floor(now / 60000) % 100000) : rec.tries, road, STOPS_MAX);
   const seen = seenUrls(ix);
   const items = [];
   const notes = [];
-  const room = DAILY_MAX - have.length;
+  const room = dry ? DAILY_MAX : DAILY_MAX - have.length;
   let stopErr = null;
   for (const stop of stops) {
     if (items.length >= room) break;
     const note = (s) => notes.push(`${stop.name}：${s}`);
     try {
-      const page = await get(stop.url);
-      let links = pageLinks(page.html, page.url).filter((l) => !seen.has(normUrl(l.url)));
-      let link = null;
-      let art = null;
-      if (links.length >= 4) {
-        const i = parsePick(await ask(PICK_SYSTEM, [{ type: "text", text: pickUser(stop, links) }]), links.length);
-        if (i < 0) {
-          note("这一页上没挑中哪篇");
-          continue;
+      // 从这一页上挑一篇、读、写。那一篇要是个栏目页（里面还是一堆链接），再往里走一层，只走一层
+      let page = await get(stop.url);
+      let done = false;
+      for (let depth = 0; depth < 2 && !done; depth++) {
+        const links = pageLinks(page.html, page.url).filter((l) => !seen.has(normUrl(l.url)));
+        let link = null;
+        let art = null;
+        if (links.length >= 4) {
+          const i = parsePick(await ask(PICK_SYSTEM, [{ type: "text", text: pickUser(stop, links) }]), links.length);
+          if (i < 0) {
+            note(depth ? "往里走了一层，还是没挑中哪篇" : "这一页上没挑中哪篇");
+            break;
+          }
+          link = links[i];
+          art = await get(link.url);
+        } else if (!depth && !seen.has(normUrl(page.url))) {
+          // 这一站本身就是一篇（路书上“专题”那一类多半是）
+          link = { url: page.url, text: stop.name };
+          art = page;
+        } else {
+          note(depth ? "往里走了一层，没有可看的" : "去过了，这一页上也没有别的可看");
+          break;
         }
-        link = links[i];
-        art = await get(link.url);
-      } else if (!seen.has(normUrl(page.url))) {
-        // 这一站本身就是一篇（路书上“专题”那一类多半是）
-        link = { url: page.url, text: stop.name };
-        art = page;
-      } else {
-        note("去过了，这一页上也没有别的可看");
-        continue;
-      }
-      seen.add(normUrl(art.url));
-      ix.seen.push({ u: art.url, s: stop.url, d: today });
-      const text = articleText(art.html);
-      if (Array.from(text).length < 600) {
-        note("取回来的字太少（多半是要跑脚本才出内容的页）");
-        continue;
-      }
-      const meta = pageMeta(art.html, art.url);
-      // 题图：先取下来量一量，像样的才交给小模型看
-      let pic = null;
-      const picUrl = meta.og || meta.first;
-      if (picUrl) {
+        seen.add(normUrl(art.url));
+        ix.seen.push({ u: art.url, s: stop.url, d: today });
+        const text = articleText(art.html);
+        if (Array.from(text).length < 600) {
+          note("取回来的字太少（多半是要跑脚本才出内容的页）");
+          break;
+        }
+        const meta = pageMeta(art.html, art.url);
+        // 题图：先取下来量一量，像样的才交给小模型看。没配上的记一句为什么（手敲试的时候印给她看）
+        let pic = null;
+        let picWhy = "这一页没写题图";
+        const picUrl = meta.og || meta.first;
+        if (picUrl) {
+          try {
+            const got = await get(picUrl, { kind: "pic" });
+            const info = imageInfo(got.bytes);
+            if (picOk(info, got.bytes.length)) pic = { mime: info.mime, data: b64(got.bytes) };
+            else picWhy = !info ? "题图认不出是哪种图" : got.bytes.length > PIC_RAW_MAX ? `题图太大（${Math.round(got.bytes.length / 1024)}K）` : `题图太小或者是细长条（${info.w}×${info.h}）`;
+          } catch (e) {
+            picWhy = "题图没取到（" + String((e && e.message) || e).slice(0, 40) + "）";
+          }
+        }
+        const content = [{ type: "text", text: writeUser(stop, link, meta.title, text) }];
+        if (pic) content.push({ type: "image", source: { type: "base64", media_type: pic.mime, data: pic.data } });
+        let written;
         try {
-          const got = await get(picUrl, { kind: "pic" });
-          const info = imageInfo(got.bytes);
-          if (picOk(info, got.bytes.length)) pic = { mime: info.mime, data: b64(got.bytes) };
-        } catch (e) {}
+          written = parseWrite(await ask(WRITE_SYSTEM, content));
+        } catch (e) {
+          if (!pic || FATAL.has(e.code) || e.code === "laptop" || e.code === "unreachable" || e.code === "auth") throw e;
+          // 带着图问没成（那一头不收这张图）：不带图再问一回，这一份就不配图
+          pic = null;
+          picWhy = "带着图问小模型没成";
+          written = parseWrite(await ask(WRITE_SYSTEM, [content[0]]));
+        }
+        if (!written) {
+          note("小模型没照格式写");
+          break;
+        }
+        if (written.skip) {
+          // 挑中的是个栏目页：从它上面再挑一回（只多走这一层）
+          if (!depth && pageLinks(art.html, art.url).filter((l) => !seen.has(normUrl(l.url))).length >= 4) {
+            note("挑中的不是文章（" + written.skip + "），往里再走一层");
+            page = art;
+            continue;
+          }
+          note("不是文章（" + written.skip + "）");
+          break;
+        }
+        const id = newId();
+        const withPic = !!(pic && written.pic);
+        if (pic && !written.pic) picWhy = "小模型看了说不是这篇的配图";
+        const item = { id, day: today, at: Date.now(), title: written.title, gist: written.gist, site: stop.name, org: stop.org, cat: stop.cat, url: art.url, pic: withPic ? "raw" : 0 };
+        if (withPic && !dry) await store.set(picKey(id), `data:${pic.mime};base64,${pic.data}`);
+        if (!dry) await store.set(itemKey(id), packItem(item));
+        items.push(item);
+        note(`捞到一份《${item.title}》${withPic ? "（有图）" : `（没配图：${picWhy}）`}`);
+        done = true;
       }
-      const content = [{ type: "text", text: writeUser(stop, link, meta.title, text) }];
-      if (pic) content.push({ type: "image", source: { type: "base64", media_type: pic.mime, data: pic.data } });
-      let written;
-      try {
-        written = parseWrite(await ask(WRITE_SYSTEM, content));
-      } catch (e) {
-        if (!pic || FATAL.has(e.code) || e.code === "laptop" || e.code === "unreachable" || e.code === "auth") throw e;
-        // 带着图问没成（那一头不收这张图）：不带图再问一回，这一份就不配图
-        pic = null;
-        written = parseWrite(await ask(WRITE_SYSTEM, [content[0]]));
-      }
-      if (!written) {
-        note("小模型没照格式写");
-        continue;
-      }
-      if (written.skip) {
-        note("不是文章（" + written.skip + "）");
-        continue;
-      }
-      const id = newId();
-      const withPic = !!(pic && written.pic);
-      const item = { id, day: today, at: Date.now(), title: written.title, gist: written.gist, site: stop.name, org: stop.org, cat: stop.cat, url: art.url, pic: withPic ? "raw" : 0 };
-      if (withPic) await store.set(picKey(id), `data:${pic.mime};base64,${pic.data}`);
-      await store.set(itemKey(id), packItem(item));
-      items.push(item);
-      note(`捞到一份《${item.title}》${withPic ? "（有图）" : ""}`);
     } catch (e) {
       if (FATAL.has(e.code)) throw e;
       note("没去成（" + String((e && e.message) || e).slice(0, 80) + "）");
@@ -238,8 +256,10 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
     }
   }
 
-  ix.days[today] = { at: rec.at || now, ids: have.concat(items.map((x) => x.id)), tries: rec.tries + 1, last: now };
-  await store.set(DIBAO_KEY, packIndex(ix));
+  if (!dry) {
+    ix.days[today] = { at: rec.at || now, ids: have.concat(items.map((x) => x.id)), tries: rec.tries + 1, last: now };
+    await store.set(DIBAO_KEY, packIndex(ix));
+  }
   // 用量：花了钱的记进这个月的账（同他自己醒的那几回）；走笔记本的另记几回
   if (cost > 0 || cc > 0) {
     try {
@@ -254,14 +274,14 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
       if (FATAL.has(e.code)) throw e;
     }
   }
-  log(`邸报：出了一回门，敲了 ${notes.length} 站，捞回 ${items.length} 份${cost > 0 ? `，花了 $${cost.toFixed(4)}` : ""}${stopErr ? "（问小模型的那一头不通，提前回来了）" : ""}`);
-  return { ran: true, why: "", items, notes, cost, asks, err: stopErr ? String(stopErr.message || stopErr) : "" };
+  log(`邸报：${dry ? "试着" : ""}出了一回门，敲了 ${notes.length} 站，捞回 ${items.length} 份${cost > 0 ? `，花了 $${cost.toFixed(4)}` : ""}${stopErr ? "（问小模型的那一头不通，提前回来了）" : ""}`);
+  return { ran: true, why: "", dry, items, notes, cost, asks, err: stopErr ? String(stopErr.message || stopErr) : "" };
 }
 
 // 手敲的那一回印给她看的
 export function dibaoReport(r) {
   if (!r.ran) return { early: "还没到早上八点。", done: "今天的三份已经捞齐了。", wait: "刚出过一回门没捞着，过一个钟头再去。", spent: "今天出了三回门都空手，明天再去。" }[r.why] || "这一回没出门。";
-  const lines = [`出了一回门：捞回 ${r.items.length} 份，问了小模型 ${r.asks} 回${r.cost > 0 ? `，花了 $${r.cost.toFixed(4)}` : ""}。`];
+  const lines = [`${r.dry ? "试着出了一回门（什么都没存）" : "出了一回门"}：捞回 ${r.items.length} 份，问了小模型 ${r.asks} 回${r.cost > 0 ? `，花了 $${r.cost.toFixed(4)}` : ""}。`];
   for (const n of r.notes) lines.push("  · " + n);
   for (const it of r.items) lines.push("", `【${it.cat}】${it.title}`, `  ${it.site}（${it.org}）`, `  ${it.gist}`, `  ${it.url}`, it.pic ? "  （配了图）" : "  （没配图）");
   if (r.err) lines.push("", "问小模型的那一头不通：" + r.err);
