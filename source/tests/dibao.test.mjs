@@ -13,9 +13,9 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const at = (y, mo, d, h = 9, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
 
 // ---- 路书 ----
-ok(ROAD.length === 163 && new Set(ROAD.map((s) => s.url)).size === 163 && ROAD.every((s) => s.cat && s.name && s.org && s.about && safeUrl(s.url) === new URL(s.url).href), "路书：163 个入口（12 月 1 日添了 39 个），网址不重，都是能去的 https 网址");
-ok(new Set(ROAD.map((s) => s.cat)).size === 15 && ROAD.filter((s) => s.cat === "专题").length === 27 && ROAD.filter((s) => s.star).length === 15 && ROAD.every((s) => !s.name.includes("★")) && ROAD.filter((s) => s.cat === "古埃及").length === 11,
-  "路书：十四大类加一类“专题”；标了星的十五个（名字里的星去掉了，另记着）");
+ok(ROAD.length === 241 && new Set(ROAD.map((s) => s.url)).size === 241 && ROAD.every((s) => s.cat && s.name && s.org && s.about && safeUrl(s.url) === new URL(s.url).href), "路书：241 个入口（12 月 1 日先添了 39 个，又添了 78 个），网址不重，都是能去的 https 网址");
+ok(new Set(ROAD.map((s) => s.cat)).size === 25 && ROAD.filter((s) => s.cat === "专题").length === 35 && ROAD.filter((s) => s.star).length === 49 && ROAD.filter((s) => s.cat === "神话传说").length === 7 && ROAD.every((s) => !s.name.includes("★")) && ROAD.filter((s) => s.cat === "古埃及").length === 11,
+  "路书：二十四大类加一类“专题”；标了星的四十九个（名字里的星去掉了，另记着）");
 
 // ---- 日子、她定的那几个数 ----
 ok(DAILY_MAX === 3 && KEEP_DAYS === 3 && HOUR === 8, "她定的：一天最多三份、没收藏的留三天、早上八点");
@@ -48,7 +48,7 @@ ok(dueNow({ days: { "2026-11-30": { at: 1, ids: ["a", "b", "c"], tries: 1, last:
 
 // ---- 挑去哪儿 ----
 const stops = pickStops(blank, day);
-ok(stops.length === STOPS_MAX && new Set(stops.map((s) => s.url)).size === STOPS_MAX && new Set(stops.slice(0, 9).map((s) => s.cat)).size === 9, "挑九站：不重，九站是九类（一共十五类，哪几类排前头每天不一样）");
+ok(stops.length === STOPS_MAX && new Set(stops.map((s) => s.url)).size === STOPS_MAX && new Set(stops.slice(0, 9).map((s) => s.cat)).size === 9, "挑九站：不重，九站是九类（一共二十五类，哪几类排前头每天不一样）");
 const starCats = new Set(ROAD.filter((s) => s.star).map((s) => s.cat));
 ok(stops.every((s) => !starCats.has(s.cat) || s.star) && pickStops(blank, "2026-12-09").every((s) => !starCats.has(s.cat) || s.star), "同一类里标了星的先去");
 ok(eq(pickStops(blank, day).map((s) => s.url), stops.map((s) => s.url)) && !eq(pickStops(blank, "2026-12-02").map((s) => s.url), stops.map((s) => s.url)) && !eq(pickStops(blank, day, 1).map((s) => s.url), stops.map((s) => s.url)), "同一天同一回挑的是同一串；换一天、同一天再出一回，换一串");
