@@ -103,19 +103,6 @@ const qianxiaName = `qianxia-${hash(qianxia)}.html`;
 fs.writeFileSync(`${OUT}/assets/${qianxiaName}`, qianxia);
 define.__KFS_QIANXIA__ = JSON.stringify(`./assets/${qianxiaName}`);
 // 他做的网页在框里跑的那一页（走笔记本的时候他做的，见 src/chat/PageView.jsx）：一页小 HTML，名字带指纹。它自己的安全规矩许那一页的脚本跑
-// 邸报那一页（她做的札子，12 月 1 日照她看过的第十版搬进来，见开发说明“邸报”那几节）：static/dibao/ 下三份拼成一个 HTML，名字带指纹。
-// page.html 是样式和骨架，script.js 是翻页、分折、收藏那些，gl.json 是剑兰的图、外轮廓和题签页码的字形
-{
-  const dir = "static/dibao/";
-  const gl = JSON.parse(fs.readFileSync(dir + "gl.json", "utf8"));
-  const script = fs.readFileSync(dir + "script.js", "utf8").replace("/*GL_META*/", () => JSON.stringify(gl.gl)).replace("/*GLYPHS*/", () => JSON.stringify(gl.glyphs));
-  const page = fs.readFileSync(dir + "page.html", "utf8");
-  if (!page.includes("/*SCRIPT*/") || !page.includes("/*GL_IMG*/") || script.includes("/*GL_")) throw new Error("static/dibao/ 里的占位记号对不上");
-  const dibao = Buffer.from(page.replace("/*GL_IMG*/", () => gl.img).replace("/*SCRIPT*/", () => script));
-  const dibaoName = `dibao-${hash(dibao)}.html`;
-  fs.writeFileSync(`${OUT}/assets/${dibaoName}`, dibao);
-  define.__KFS_DIBAO__ = JSON.stringify(`./assets/${dibaoName}`);
-}
 const pagebox = fs.readFileSync("static/pagebox.html");
 const pageboxName = `pagebox-${hash(pagebox)}.html`;
 fs.writeFileSync(`${OUT}/assets/${pageboxName}`, pagebox);
@@ -165,6 +152,23 @@ fs.writeFileSync(`${OUT}/assets/${wkCssName}`, wkCss);
 // 同一个 @fontsource/long-cang 包的原样文件，已经在 assets/tyfonts-<指纹>/ 里，不另放一份），那一页挂上它那一张样式表，用到哪些字取哪几块
 const tySrc = fs.readFileSync("vendor/tongye/app.html", "utf8");
 const tyFonts = makeTyFonts(tySrc);
+// 邸报那一页（她做的札子，12 月 1 日照她看过的第十版搬进来，见开发说明“邸报”那几节）：static/dibao/ 下三份拼成一个 HTML，名字带指纹。
+// page.html 是样式和骨架，script.js 是翻页、分折、收藏那些，gl.json 是剑兰的图、外轮廓和题签页码的字形
+{
+  const dir = "static/dibao/";
+  const gl = JSON.parse(fs.readFileSync(dir + "gl.json", "utf8"));
+  const script = fs.readFileSync(dir + "script.js", "utf8").replace("/*GL_META*/", () => JSON.stringify(gl.gl)).replace("/*GLYPHS*/", () => JSON.stringify(gl.glyphs));
+  const page = fs.readFileSync(dir + "page.html", "utf8");
+  // 字：iPhone 上没有自带的宋体（只有 Mac 有），用同页那一份字里的思源宋体（Noto Serif SC 400，同一个 @fontsource 包的原样文件，
+  // 已经在 assets/tyfonts-<指纹>/ 里，不另放一份）；那一页挂上它那一张样式表，用到哪些字取哪几块（12 月 1 日她在手机上看到退成了黑体）
+  const serif = tyFonts.manifest.css["Noto Serif SC|400"];
+  if (!serif) throw new Error("同页的字里没有思源宋体（Noto Serif SC 400）：邸报要用它");
+  if (!page.includes("/*SCRIPT*/") || !page.includes("/*GL_IMG*/") || !page.includes('href="./__KFS_SERIF__"') || script.includes("/*GL_")) throw new Error("static/dibao/ 里的占位记号对不上");
+  const dibao = Buffer.from(page.replace("/*GL_IMG*/", () => gl.img).replace('href="./__KFS_SERIF__"', `href="./${tyFonts.dir}/${serif}"`).replace("/*SCRIPT*/", () => script));
+  const dibaoName = `dibao-${hash(dibao)}.html`;
+  fs.writeFileSync(`${OUT}/assets/${dibaoName}`, dibao);
+  define.__KFS_DIBAO__ = JSON.stringify(`./assets/${dibaoName}`);
+}
 const lcCss = tyFonts.manifest.css["Long Cang|400"];
 if (!lcCss) throw new Error("同页的字里没有龙藏体（Long Cang 400）：狐宇宙纸底下她留的信要用它");
 let deskSrc = fs.readFileSync("static/desk/desk.html", "utf8");

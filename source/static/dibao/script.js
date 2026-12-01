@@ -978,13 +978,35 @@ const tryEl = $("try"); // 样子里换比例的那一排，这里不用（syncB
 
 window.addEventListener("resize", () => { if (READY) layout(); });
 const quiet = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-window.addEventListener("message", (e) => {
+// 字：思源宋体是一块一块按字取的（开封府打包时挂上的那一张样式表）。分折是照字量出来的，字没到就量会量错：
+// 头一回摆之前，把这几册要用的字先取来（最多等六秒，取不到就照手头的字排）；后来才到的字（比如翻收藏里的那几册）到了再重排一遍
+const SERIF = '16px "Noto Serif SC"';
+async function fontsFor(books) {
+  try {
+    if (!document.fonts || !document.fonts.load) return;
+    const all = [...(books.desk || []), ...(books.kept || [])].map((it) => [it.title, it.site, it.org, it.by, it.cap, it.day, it.zh].join("")).join("") + EMPTY_SAY + "出处原文去那边看哪天的收藏收着了不留留下这一册没收藏的三天以后就没了合上她他还没有收着的0123456789/";
+    const text = [...new Set(Array.from(all))].join("");
+    await Promise.race([document.fonts.load(SERIF, text), new Promise((r) => setTimeout(r, 6000))]);
+  } catch (_) {}
+}
+let refit = 0;
+if (document.fonts && document.fonts.addEventListener)
+  document.fonts.addEventListener("loadingdone", () => {
+    clearTimeout(refit);
+    refit = setTimeout(() => {
+      if (!READY || dragging || paperTween) return;
+      const k = Math.round(pos);
+      layout();
+      pos = Math.min(k, N); Object.assign(glPose, home(pos)); barKey = ""; render();
+    }, 250);
+  });
+window.addEventListener("message", async (e) => {
   const m = e.data || {};
   if (e.source !== parent || m.tk !== TK || !TK) return;
   if (m.db === "setup") {
     const first = !READY;
     HOST = { safeT: Number(m.safeT) || 0, safeB: Number(m.safeB) || 0 };
-    if (first || m.books) setBooks(m.books || {});
+    if (first || m.books) { setBooks(m.books || {}); await fontsFor(m.books || {}); }
     READY = true;
     const k = first ? 0 : Math.round(pos);
     layout();
