@@ -31,6 +31,7 @@ import { newId, fmtChars } from "./util.js";
 import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, memePic, setMemePic, newMemesFrom, parseReadme } from "./memes.js";
 import { MEME_BOOK_KEY, memePicKey, PIC_SIDE, isOwnMeme, readMemeBook, packMemeBook, withExtras, usable, lookupMeme, settleMemes, addMeme, describeMeme, freeName, nameTaken, dropMemes, frontMemes, parseMemeDesc, MEME_DESC_RULE, memeDescRedo, memeDescDup, MEME_DESC_LEAD } from "./memeBook.js";
 import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "./bookTools.js";
+import { DIBAO_TOOLS, DIBAO_NAMES, isDibaoCall, runDibaoCalls, cutDibao, dibaoIo, unreadDibao } from "./dibaoTools.js";
 import { MemeBook } from "./panels/MemeBook.jsx";
 import { urlToThumb, fileToPhoto, fileToMeme, dataUrlToPhoto } from "./images.js";
 import { DEFAULT_MODEL, modelLabel, costOf, money, usageKey, windowOf, thinksFirst } from "./models.js";
@@ -87,6 +88,8 @@ import { BOX_KEY, BOX_AUDIO, packEntry, keptText, listEntries, sameVoiceIds, fin
 import { CangyinPage, TRAD_KEY } from "./cangyin/CangyinPage.jsx";
 import { TH_KEY, TH_IMG, THUMB_SIDE, packEntry as packTh, packGone, readEntry as readTh, listEntries as listTh, drawsOf, toCollect, thSub, blanksOf, withBlanks } from "./tuhua.js";
 import { TuhuaPage } from "./panels/TuhuaPage.jsx";
+import { DibaoPage, listDibao } from "./panels/DibaoPage.jsx";
+import { dibaoSub, dayOf as dibaoDay } from "./dibao.js";
 import { CallPage } from "./call/CallPage.jsx";
 import { FOX_CHAT, FOX_TITLE, FOX_STATE, FOX_DOORS, FOX_TASK, isFoxChat, wakeOn, readFoxState, foxSub, taskNote } from "./fox.js";
 import { FoxSection } from "./panels/FoxSection.jsx";
@@ -179,7 +182,7 @@ const STEP_GRACE = 2 * 60 * 1000; // 别的设备发的那一回、回来的是�
 const CUT_CALL = "没执行：这一回的回话没写完整（多半是写到长度上限被截断了），这一步没下。要下的话重新调一次。";
 const CUT_DIARY = "没翻：这一回的回话没写完整（多半是写到长度上限被截断了），日记没替你翻。要翻的话重新调一次。";
 // 他回话里认哪几样工具是要开封府在手机上替他办的：江湖棋局那四样、翻日记那几样、秘戏钱匣里抽签那一样、回屋那两样、翻梦廊那一样（MCP 的那头自己办，不归这里）
-const CALL_NAMES = new Set([...GAME_NAMES, ...DIARY_NAMES, ...QX_NAMES, ...ROOM_NAMES, ...LUOFU_LOOK_NAMES, ...BOOK_NAMES]);
+const CALL_NAMES = new Set([...GAME_NAMES, ...DIARY_NAMES, ...QX_NAMES, ...ROOM_NAMES, ...LUOFU_LOOK_NAMES, ...BOOK_NAMES, ...DIBAO_NAMES]);
 // 烤进包里的那一批表情包（只要名字那几样；图在 MEME_MAP 里）：表情包库从没动过的时候就是它们（见 memeBook.js）
 const BAKED_MEMES = MEME_DATA.map((m) => ({ file: m.file, name: m.name, text: m.text, tone: m.tone }));
 // 这一回是不是这台设备发的（江湖棋局那段原来只写 dev；10 月 18 日起每一回都写 from）
@@ -476,6 +479,7 @@ export default function App({ account = {} }) {
   const [boxList, setBoxList] = useState([]);
   // 图画院（见 tuhua.js）：开着没有、收着的那几张；这次打开以后把所有对话翻过一遍没有（翻过就不再翻，别的设备同步来新画好的图再翻）
   const [thOpen, setThOpen] = useState(false);
+  const [dibaoOpen, setDibaoOpen] = useState(false); // 邸报那一层（见 panels/DibaoPage.jsx）
   const [thList, setThList] = useState([]);
   const thSwept = useRef(false);
   // 他写了、还没画出来的那几张（tuhua.js 的 blanksOf）：图画院里挂成空白的轴，点一下才画。点开南衙、点开图画院的时候各翻一遍
@@ -2158,6 +2162,8 @@ export default function App({ account = {} }) {
             ? cutLuofuLook(c)
             : isBookCall(c)
             ? cutBook(c)
+            : isDibaoCall(c)
+            ? cutDibao(c)
             : { ...c, out: CUT_CALL, err: true, card: [] }
         );
     }
@@ -2214,6 +2220,8 @@ export default function App({ account = {} }) {
     if (him.calls.some((c) => isLuofuLookCall(c) && typeof c.out !== "string")) him.calls = await runLookCalls(him.calls, () => store.get(LUOFU_STATE));
     // 翻表情包库、翻他的头像册（见 bookTools.js）：两本都在这台手机上，只读
     if (him.calls.some((c) => isBookCall(c) && typeof c.out !== "string")) him.calls = await runBookCalls(him.calls, async () => ({ memes: memeViewRef.current, avatars: hisBookRef.current }));
+    // 翻邸报、收邸报（见 dibaoTools.js）：邸报就在这台手机的存档里；写的只有收藏、读过的记号（时间用他这一条的，两台设备替他办，写的一样）
+    if (him.calls.some((c) => isDibaoCall(c) && typeof c.out !== "string")) him.calls = await runDibaoCalls(him.calls, dibaoIo(store, dibaoDay(Date.now()), him.ts || Date.now()));
     if (!needsRun(him)) return true;
     // 剩下的是江湖棋局那几样
     if (chat && !isOn(chat)) {
@@ -2365,6 +2373,7 @@ export default function App({ account = {} }) {
       luofu: luofuSection(lfPoolRef.current, wakeOn(st)), // 他屋里那张床（罗浮梦）：“他自己醒”开着、梦库里有梦才有这一段，一个字不变（见 luofu/parts.js）
       draw: !!st.draw, // 他能画画（API 面板里的开关，默认关着；见 draw.js）
       hisBook: hisBookRef.current, // 他的头像册：【你的头像】那一段照它拼（见 hisBook.js）
+      dibao: unreadDibao(listDibao(), dibaoDay(Date.now())), // 邸报里这三天的他还有几份没看过：【此刻】里附一行（见 dibaoTools.js），名帖一个字不动
     });
     // 任务标记（见 fox.js）：“他自己醒”开着的时候，平常的对话里【此刻】后面附一段，他知道能定个闹钟到点来找她。在记号后面，名帖一个字不动
     const tasks = wakeOn(st) && !isFoxChat(opts.chat) && !isGameChat(opts.chat);
@@ -2398,7 +2407,7 @@ export default function App({ account = {} }) {
       // 江湖棋局的四样工具排在最前头，翻日记的几样跟着（日记共读，见 diaryTools.js：随时带着），秘戏钱匣里抽签那一样再跟着（也随时带着，见 qx/pool.js），
       // 回屋看一眼、留换装便签那两样再跟着（也随时带着，见 room.js），翻梦廊那一样再跟着（也随时带着，只能看，见 luofu/parts.js），MCP 的排最后。
       // 三种写法都带：摘掉 MCP 的那一种也带着，对话里有他调过的，不带那边不认
-      const tools = (game ? GAME_TOOLS.slice() : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS);
+      const tools = (game ? GAME_TOOLS.slice() : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS, DIBAO_TOOLS);
       if (at.mcp) {
         body.mcp_servers = mcps.map((m, i) => {
           const s = { type: "url", url: m.url, name: mcpSlug(m.name, i) };
@@ -4532,7 +4541,7 @@ export default function App({ account = {} }) {
       messages: [{ role: "user", content: ask.content }],
     };
     // 工具照聊天时一样带着（排在名帖前头，带着才接得上聊天时写下的缓存：江湖棋局那四样、翻日记那三样），只是这一回不许调
-    recapBody.tools = (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS);
+    recapBody.tools = (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS, DIBAO_TOOLS);
     recapBody.tool_choice = { type: "none" };
     // 从这儿起成没成都记一笔流水账（见 logRecap）
     const t0 = Date.now();
@@ -5204,7 +5213,7 @@ export default function App({ account = {} }) {
           { type: "text", text: descRule(e.label) + (redo && described(e) ? "\n\n" + descRedo(e.look, e.mood) : "") },
         ],
         messages: [{ role: "user", content: [{ type: "text", text: descLead(e.label) }, dataUrlBlock(e.av.data)] }],
-        tools: (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS),
+        tools: (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS, DIBAO_TOOLS),
         tool_choice: { type: "none" },
       };
       data = await askRecap(body);
@@ -5292,7 +5301,7 @@ export default function App({ account = {} }) {
             { type: "text", text: MEME_DESC_RULE + (extra ? "\n\n" + extra : "") },
           ],
           messages: [{ role: "user", content: [{ type: "text", text: MEME_DESC_LEAD }, dataUrlBlock(pic)] }],
-          tools: (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS),
+          tools: (game ? GAME_TOOLS : []).concat(DIARY_TOOLS, QX_TOOLS, ROOM_TOOLS, LUOFU_LOOK_TOOLS, BOOK_TOOLS, DIBAO_TOOLS),
           tool_choice: { type: "none" },
         };
         const data = await askRecap(body);
@@ -6099,7 +6108,7 @@ export default function App({ account = {} }) {
   // 只认一根手指。落下了第二根，这一回就不算划侧栏了（拖到一半的弹回去），等手指全抬起来再从头认：
   // 整页不许捏以后，两根手指往里一捏，头一根正好是往右走的，原来会被当成右划、把侧栏带出来
   const onTouchStart = (e) => {
-    if (sheet || historyOpen || splash || viewer || menu || diaryOpen || boxOpen || thOpen || docView || recapView || lotusOpen || qxOpen || pdOpen || deskOpen) return;
+    if (sheet || historyOpen || splash || viewer || menu || diaryOpen || boxOpen || thOpen || dibaoOpen || docView || recapView || lotusOpen || qxOpen || pdOpen || deskOpen) return;
     if (e.touches.length > 1) {
       touch.current = null;
       setDragX(null);
@@ -6112,7 +6121,7 @@ export default function App({ account = {} }) {
     const s = touch.current;
     if (!s) return;
     // 手指还按着的工夫里冒出了菜单、面板（长按气泡就是）：底下的侧栏不跟着这根手指走，这一回也不算了
-    if (sheet || historyOpen || splash || viewer || menu || diaryOpen || boxOpen || thOpen || docView || recapView || lotusOpen || qxOpen || pdOpen || deskOpen) {
+    if (sheet || historyOpen || splash || viewer || menu || diaryOpen || boxOpen || thOpen || dibaoOpen || docView || recapView || lotusOpen || qxOpen || pdOpen || deskOpen) {
       touch.current = null;
       setDragX(null);
       return;
@@ -6239,7 +6248,7 @@ export default function App({ account = {} }) {
   // 对话页（或侧栏）在最上面时，底边自己接得上那条色块，告诉 main.jsx 别再盖淡出
   // 并蒂莲那一层不算在里头：那层淡出（main.jsx 的 BottomMist）在外壳外头、层高 60，会盖到并蒂莲上面；
   // 那一层开着的时候网页底色是黑的，本来也不该淡进浅色（见 panels/LotusPage.jsx）
-  const chatOnTop = !splash && !sheet && !historyOpen && !diaryOpen && !boxOpen && !thOpen && !menu && !viewer && !copySheet && !chatMenu && !renaming && !docView && !recapView && !pageView;
+  const chatOnTop = !splash && !sheet && !historyOpen && !diaryOpen && !boxOpen && !thOpen && !dibaoOpen && !menu && !viewer && !copySheet && !chatMenu && !renaming && !docView && !recapView && !pageView;
   useEffect(() => {
     const r = document.documentElement;
     if (chatOnTop) r.setAttribute("data-kfs-chat", "");
@@ -6541,7 +6550,7 @@ export default function App({ account = {} }) {
       return (
         <Sheet title="南衙" onClose={() => setSheet(null)}>
           <NanyaPanel
-            subs={{ fox: foxSub({ on: wakeOn(settings), state: foxState, now: now.getTime() }), diary: diarySub, jianghu: nanyaSub(latestGame() && latestGame().board), voicebox: boxSub(boxList.length), tuhua: thSub(thList.length, blanksNow().length), qx: hasLots(qxPool) ? `签库里 ${poolSize(qxPool)} 条签` : "签库还空着", pindou: PD_SUB }}
+            subs={{ fox: foxSub({ on: wakeOn(settings), state: foxState, now: now.getTime() }), diary: diarySub, jianghu: nanyaSub(latestGame() && latestGame().board), voicebox: boxSub(boxList.length), tuhua: thSub(thList.length, blanksNow().length), gazette: dibaoSub(listDibao(), dibaoDay(now.getTime())), qx: hasLots(qxPool) ? `签库里 ${poolSize(qxPool)} 条签` : "签库还空着", pindou: PD_SUB }}
             open={{
               // 狐宇宙：菜单、侧栏收起，盖上他屋里那一层（一张书案，见 desk/DeskPage.jsx）；原来那一页（狐宇宙那段对话）成了案上信笺里的信匣
               fox: openDesk,
@@ -6563,6 +6572,12 @@ export default function App({ account = {} }) {
                 setThOpen(true);
                 sweepTh();
                 scanBlanks();
+              },
+              // 邸报：菜单收起，那一层盖上来（她做的札子，见 panels/DibaoPage.jsx）；左上角箭头回到侧栏（同图画院）。聊天里正放着的语音停下
+              gazette: () => {
+                stopVoice();
+                setSheet(null);
+                setDibaoOpen(true);
               },
               // 秘戏钱匣：菜单、侧栏都收起，盖上那一层（见 qx/QxPage.jsx）；叉一点回到眼前这段对话（她丢进来的签在这儿，他关上以后回）。
               // 聊天里正放着的语音停下（锦盒自己有声音）
@@ -7363,6 +7378,8 @@ export default function App({ account = {} }) {
           }}
         />
       )}
+
+      {dibaoOpen && <DibaoPage now={now} onBack={() => setDibaoOpen(false)} />}
 
       {thOpen && <TuhuaPage entries={withBlanks(thList, blanksNow())} imgOf={thImgOf} now={now} onBack={() => setThOpen(false)} onRemove={dropTh} onRename={renameTh} states={draws} onPaint={paintTh} />}
 

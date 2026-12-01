@@ -257,8 +257,9 @@ ok(makePreview([her1, silentD]) === "[翻了日记 · 10月12日]" && makePrevie
 const sysArgs = { now: new Date(2026, 9, 18, 1, 30), memeList: [], hisAvatarName: "", memDocs: [] };
 const withD = buildSystem(sysArgs);
 const without = buildSystem({ ...sysArgs, diary: false });
-ok(withD.staticText.includes(DIARY_SECTION + "\n\n【回复格式】") && !without.staticText.includes("【日记本】") && withD.staticText === without.staticText.replace("【回复格式】", DIARY_SECTION + "\n\n【回复格式】"),
-  "名帖：默认带【日记本】那一段，排在【回复格式】前头；写日记那一回不带（别的一个字不差）");
+// 12 月 1 日起【日记本】和【回复格式】中间夹着一段【邸报】（见 src/prompt/system.js 的 DIBAO_SECTION）
+ok(withD.staticText.includes(DIARY_SECTION + "\n\n【邸报】") && withD.staticText.indexOf("【日记本】") < withD.staticText.indexOf("【回复格式】") && !without.staticText.includes("【日记本】") && withD.staticText === without.staticText.replace("【邸报】", DIARY_SECTION + "\n\n【邸报】"),
+  "名帖：默认带【日记本】那一段，排在【回复格式】前头（中间夹着【邸报】）；写日记那一回不带（别的一个字不差）");
 ok(["diary_list", "diary_read", "diary_search", "diary_note", "随时", "她那边会看到一行小字", "打电话的时候翻不了", "别编"].every((w) => DIARY_SECTION.includes(w)) && DIARY_SECTION.includes("叫“闲笔集”，放在“南衙”里") && !DIARY_SECTION.includes("【回复格式】"),
   "那一段里写着四样怎么用、随时能翻、她看得到、打电话翻不了、别编；写着日记本叫闲笔集、在南衙里（10 月 18 日她说要让他知道）");
 const gamed = buildSystem({ ...sysArgs, game: { board: null } });

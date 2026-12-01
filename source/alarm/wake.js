@@ -24,6 +24,8 @@ import { tyReader } from "../src/tongye/host.js";
 import { MEME_DATA, RAW_BASE, newMemesFrom, parseReadme } from "../src/memes.js";
 import { MEME_BOOK_KEY, memePicKey, isOwnMeme, readMemeBook, withExtras, lookupMeme, settleMemes } from "../src/memeBook.js";
 import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "../src/bookTools.js";
+import { DIBAO_TOOLS, DIBAO_NAMES, isDibaoCall, runDibaoCalls, cutDibao, dibaoIo, unreadDibao } from "../src/dibaoTools.js";
+import { dayOf as dibaoDay } from "../src/dibao.js";
 import { DEFAULT_MODEL, windowOf, costOf, usageKey } from "../src/models.js";
 import { RECAP_KEY, normRecaps, tierOf, roomFor } from "../src/recap.js";
 import { replyRoom, DOC_KEY } from "../src/docs.js";
@@ -305,6 +307,7 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
   const thoughts = st.thoughts !== false;
   // 秘戏钱匣的签库（同手机那头，见 src/qx/pool.js）：名帖里那一段照它拼，他醒着的时候也能抽（这台电脑上替他抽）
   const qxPool = readPool(store.peek(QX_KEY));
+  const dibaoUnread = async () => unreadDibao(await dibaoIo(store, "", 0).items(), dibaoDay(Date.now()));
   const { staticText, nowNote } = buildSystem({
     now: new Date(),
     memeList: memes,
@@ -323,6 +326,7 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
     luofu: luofuSection(readLuofuPool(store.peek(LUOFU_POOL)), wakeOn(st)), // 【罗浮梦】：同手机那头（梦库里有梦才有，见 src/luofu/parts.js）
     draw: !!st.draw, // 他能画画：同手机那头（名帖一样才接得上缓存）。闹钟自己不画，他醒着画的手机上点了才画
     hisBook, // 他的头像册：同手机那头
+    dibao: await dibaoUnread(), // 邸报里这三天的他还有几份没看过（【此刻】里那一行，同手机那头）
   });
   const roomOf = (sure) => roomFor(windowOf(model), staticText.length, maxTokens, sure);
   const tier = tierOf(st.recall, roomOf(false), roomOf(true));
@@ -343,7 +347,7 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
       system: at.cache ? [{ type: "text", text: staticText, cache_control: { type: "ephemeral", ttl: "1h" } }] : staticText,
       messages: withNowNote(messages, woke + (thought && thoughtNote ? "\n\n" + thoughtNote : "") + (final && lastNote ? "\n\n" + lastNote : ""), at.cache, tail),
     };
-    const tools = (game ? GAME_TOOLS.slice() : []).concat(DIARY_TOOLS, QX_TOOLS, room ? ROOM_TOOLS.concat(LUOFU_LOOK_TOOLS) : [], BOOK_TOOLS, toys.map((t) => t.tool));
+    const tools = (game ? GAME_TOOLS.slice() : []).concat(DIARY_TOOLS, QX_TOOLS, room ? ROOM_TOOLS.concat(LUOFU_LOOK_TOOLS) : [], BOOK_TOOLS, DIBAO_TOOLS, toys.map((t) => t.tool));
     if (at.mcp) {
       body.mcp_servers = mcps.map((m, i) => {
         const s = { type: "url", url: m.url, name: mcpSlug(m.name, i) };
@@ -382,7 +386,7 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
   };
 
   // 他调的那几样里认哪些（翻日记的，再加屋里那几样的）；哪一样归哪个玩的
-  const callNames = new Set([...DIARY_NAMES, ...QX_NAMES, ...(room ? [...ROOM_NAMES, ...LUOFU_LOOK_NAMES] : []), ...BOOK_NAMES, ...toys.flatMap((t) => [...t.names])]);
+  const callNames = new Set([...DIARY_NAMES, ...QX_NAMES, ...(room ? [...ROOM_NAMES, ...LUOFU_LOOK_NAMES] : []), ...BOOK_NAMES, ...DIBAO_NAMES, ...toys.flatMap((t) => [...t.names])]);
   const toyOf = (c) => toys.find((t) => t.is(c)) || null;
 
   // 他这一步回来的整理成对话里的一条（同 App.jsx 的 digestReply）。text 给了就只整理这一截（拆新对话用，钱不再记一遍）
@@ -445,6 +449,8 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
             ? cutLuofuLook(c)
             : isBookCall(c)
             ? cutBook(c)
+            : isDibaoCall(c)
+            ? cutDibao(c)
             : { ...c, out: CUT_DIARY, err: true, note: "想翻日记，没翻成", card: [] };
           if (!x.note) return x;
           if (seen.has(x.note)) return { ...x, note: "" };
@@ -484,12 +490,13 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
     const step = digest(data, used);
     steps.push(step);
     log(`第 ${i + 1} 步：${data.stop_reason || "?"}，${step.quiet ? "没留话" : "留了话"}`);
-    if (step.him.stop === "tool_use" && step.him.calls && step.him.calls.some((c) => (isDiaryCall(c) || isQxCall(c) || (room && (isRoomCall(c) || isLuofuLookCall(c))) || isBookCall(c) || toyOf(c)) && typeof c.out !== "string")) {
+    if (step.him.stop === "tool_use" && step.him.calls && step.him.calls.some((c) => (isDiaryCall(c) || isQxCall(c) || (room && (isRoomCall(c) || isLuofuLookCall(c))) || isBookCall(c) || isDibaoCall(c) || toyOf(c)) && typeof c.out !== "string")) {
       let calls = await runDiaryCalls(step.him.calls, reader, new Date());
       calls = runQxCalls(calls, qxPool);
       if (room) calls = await runRoomCalls(calls, { get: (k) => store.get(k), set: (k, v) => store.set(k, v), today: localDay(), at: step.him.ts, chat: room.chat, title: room.title, on: true });
       if (room) calls = await runLookCalls(calls, () => store.get(LUOFU_STATE)); // 翻梦廊：同手机那头，照这台电脑上的进度，只读
       calls = await runBookCalls(calls, async () => ({ memes: memeBook, avatars: hisBook })); // 翻表情包库、翻头像册（见 src/bookTools.js）：只读
+      calls = await runDibaoCalls(calls, dibaoIo(store, dibaoDay(Date.now()), step.him.ts || Date.now())); // 翻邸报、收邸报（见 src/dibaoTools.js）：同手机那头
       for (const t of toys) calls = await t.run(calls, { at: step.him.ts });
       step.him.calls = calls;
       continue;

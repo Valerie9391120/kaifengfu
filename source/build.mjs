@@ -103,6 +103,19 @@ const qianxiaName = `qianxia-${hash(qianxia)}.html`;
 fs.writeFileSync(`${OUT}/assets/${qianxiaName}`, qianxia);
 define.__KFS_QIANXIA__ = JSON.stringify(`./assets/${qianxiaName}`);
 // 他做的网页在框里跑的那一页（走笔记本的时候他做的，见 src/chat/PageView.jsx）：一页小 HTML，名字带指纹。它自己的安全规矩许那一页的脚本跑
+// 邸报那一页（她做的札子，12 月 1 日照她看过的第十版搬进来，见开发说明“邸报”那几节）：static/dibao/ 下三份拼成一个 HTML，名字带指纹。
+// page.html 是样式和骨架，script.js 是翻页、分折、收藏那些，gl.json 是剑兰的图、外轮廓和题签页码的字形
+{
+  const dir = "static/dibao/";
+  const gl = JSON.parse(fs.readFileSync(dir + "gl.json", "utf8"));
+  const script = fs.readFileSync(dir + "script.js", "utf8").replace("/*GL_META*/", () => JSON.stringify(gl.gl)).replace("/*GLYPHS*/", () => JSON.stringify(gl.glyphs));
+  const page = fs.readFileSync(dir + "page.html", "utf8");
+  if (!page.includes("/*SCRIPT*/") || !page.includes("/*GL_IMG*/") || script.includes("/*GL_")) throw new Error("static/dibao/ 里的占位记号对不上");
+  const dibao = Buffer.from(page.replace("/*GL_IMG*/", () => gl.img).replace("/*SCRIPT*/", () => script));
+  const dibaoName = `dibao-${hash(dibao)}.html`;
+  fs.writeFileSync(`${OUT}/assets/${dibaoName}`, dibao);
+  define.__KFS_DIBAO__ = JSON.stringify(`./assets/${dibaoName}`);
+}
 const pagebox = fs.readFileSync("static/pagebox.html");
 const pageboxName = `pagebox-${hash(pagebox)}.html`;
 fs.writeFileSync(`${OUT}/assets/${pageboxName}`, pagebox);

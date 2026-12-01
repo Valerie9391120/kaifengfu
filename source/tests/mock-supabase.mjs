@@ -491,6 +491,44 @@ function fakeBook(body) {
   return null;
 }
 
+// 翻邸报的假的那边的我（tests/e2e_dibao.py 用；带着 dibao_read、dibao_keep 的时候，见 src/dibaoTools.js）。照她最后说的那句话：
+//   “翻邸报”：调 dibao_read 列单子；“读邸报 编号 [第几回] [原文]”：读那一份；“收邸报 编号”／“不收邸报 编号”：dibao_keep
+//   结果递回来：说“（测试邸报）”加结果的头一行（读的话再加上是第几回那一行）
+function fakeDibao(body) {
+  if (body.tool_choice && body.tool_choice.type === "none") return null;
+  const msgs = body.messages || [];
+  const blocksOf = (m) => (typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content || []);
+  const lastUser = msgs[msgs.length - 1];
+  const results = lastUser && lastUser.role === "user" ? blocksOf(lastUser).filter((b) => b.type === "tool_result") : [];
+  let herAt = -1;
+  let herSay = "";
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].role !== "user") continue;
+    const t = blocksOf(msgs[i]).filter((b) => b.type === "text" && !b.text.startsWith("【") && !b.text.startsWith("[开封府提示")).map((b) => b.text).join(" / ");
+    if (t.trim()) { herAt = i; herSay = t; break; }
+  }
+  const used = msgs.slice(herAt + 1).filter((m) => m.role === "assistant").flatMap((m) => blocksOf(m).filter((b) => b.type === "tool_use"));
+  const usage = { input_tokens: 60, cache_creation_input_tokens: 0, cache_read_input_tokens: 9000, output_tokens: 50 };
+  const use = (name, input) => ({ type: "tool_use", id: "toolu_dibao_" + ++toolSeq, name, input });
+  const step = (call) => ({ status: 200, json: { model: body.model, stop_reason: "tool_use", content: [call], usage } });
+  const say = (text) => ({ status: 200, json: { model: body.model, stop_reason: "end_turn", content: [{ type: "text", text }], usage } });
+  const text = (r) => String((r && (typeof r.content === "string" ? r.content : (r.content || []).map((b) => b.text || "").join("\n"))) || "");
+  if (results.length) {
+    const ids = new Set(used.filter((u) => u.name === "dibao_read" || u.name === "dibao_keep").map((u) => u.id));
+    const r = results.find((x) => ids.has(x.tool_use_id));
+    if (!r) return null;
+    const lines = text(r).split("\n");
+    const part = lines.find((l) => l.startsWith("—— 第")) || "";
+    return say(`（测试邸报）${r.is_error ? "没办成：" : ""}${lines[0].slice(0, 60)}${part ? " " + part : ""}`);
+  }
+  if (/(^|[\s/])翻邸报\s*$/.test(herSay)) return step(use("dibao_read", {})); // 头一句前面还夹着头像那几行
+  const rd = /读邸报\s+(\S+)(?:\s+第(\d+)回)?(\s+原文)?/.exec(herSay);
+  if (rd) return step(use("dibao_read", { id: rd[1], ...(rd[2] ? { part: Number(rd[2]) } : {}), ...(rd[3] ? { lang: "orig" } : {}) }));
+  const kp = /(不)?收邸报\s+(\S+)/.exec(herSay);
+  if (kp) return step(use("dibao_keep", { id: kp[2], keep: !kp[1] }));
+  return null;
+}
+
 // 是不是叫他给头像写描述的那一种（见 src/hisBook.js 的 descRule）：跟在名帖后面的那段要求是这个标题开头的
 const descRuleOf = (body) => (Array.isArray(body.system) ? body.system.map((x) => x.text || "").find((t) => t.startsWith("【给头像写描述】")) : "") || "";
 
@@ -567,6 +605,11 @@ function fakeAnthropic(body, beta, via) {
   if (Array.isArray(body.tools) && body.tools.some((t) => t && t.name === "luofu_nap")) {
     const l = fakeLuofu(body);
     if (l) return l;
+  }
+  // 翻邸报、收邸报（带着 dibao_read，见 src/dibaoTools.js）
+  if (Array.isArray(body.tools) && body.tools.some((t) => t && t.name === "dibao_read")) {
+    const d = fakeDibao(body);
+    if (d) return d;
   }
   // 翻表情包库、翻头像册（带着 book_look，见 src/bookTools.js）
   if (Array.isArray(body.tools) && body.tools.some((t) => t && t.name === "book_look")) {

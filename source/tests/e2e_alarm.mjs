@@ -477,7 +477,7 @@ const lastT = askT.messages[askT.messages.length - 1].content.map((b) => b.text 
 ok(lastT.includes("你记着的是“去找卿卿”") && JSON.stringify(askT.messages).includes("困了，先睡") && !JSON.stringify(askT.messages).includes("翻日记"), "任务到点：寄过去的是那段对话（看得见那段前面的话，不是狐宇宙），后面附着他定闹钟时记着的那句");
 ok((askT.tools || []).some((t) => t.name === "diary_read") && !(askT.tools || []).some((t) => t.name === "play_garden" || t.name === "play_dressing_room" || t.name === "luofu_nap") && !lastT.includes("妆台") && !lastT.includes("院子") && !lastT.includes("luofu_nap"), "任务到点：不带园子、妆台那两样、那张床（只在他屋里醒着的时候），【醒来】里也不提");
 const sysT = Array.isArray(askT.system) ? askT.system.map((b) => b.text).join("") : askT.system;
-ok((askT.tools || []).map((t) => t.name).slice(-5).join() === "qx_draw,room_look,room_memo,luofu_gallery,book_look" && sysT.includes("【你的屋子】"), "任务到点：同手机那头带着回屋看一眼、留便签那两样（排在抽签后面）、翻梦廊那一样（再后面）、翻库那一样（最后），名帖里有【你的屋子】");
+ok((askT.tools || []).map((t) => t.name).slice(-7).join() === "qx_draw,room_look,room_memo,luofu_gallery,book_look,dibao_read,dibao_keep" && sysT.includes("【你的屋子】"), "任务到点：同手机那头带着回屋看一眼、留便签那两样（排在抽签后面）、翻梦廊那一样（再后面）、翻库那一样（最后），名帖里有【你的屋子】");
 const stT = JSON.parse(await read("kfs2:fox:state"));
 ok(stT.next === 0, "追着她的时候：平常那种自己醒先停着（南衙那一行不露任务几点）");
 // 装作过了五分钟：接着追第二回
@@ -516,6 +516,21 @@ for (let i = 0; i < 40; i++) {
 }
 ok(re.code === 0 && re.out.includes("后台原来那一个停了") && child.exitCode === 0 && who2 && who2.pid !== child.pid && who2.cmd === "run",
   "重装：后台原来那一个自己停了（不是被杀的），换这一版在后台跑起来");
+
+// 邸报（见 alarm/dibao.js）：手敲的那几样交给后台那一个办。测试的机器取不到外面的网页，一站都去不成，可这一整圈得走得通：
+// 敲 → 后台拉最新的 → 出门（照路书一站一站敲，都没去成）→ 记进单子 → 回话
+const dOn = alarm(["dibao", "on"]);
+const dRun = alarm(["dibao"]);
+const dTry = alarm(["dibao", "try"]);
+ok(dTry.out.includes("试着出了一回门（什么都没存）：捞回 0 份"), "邸报：dibao try 试着出一回，什么都不存");
+const dOff = alarm(["dibao", "off"]);
+const dBad = alarm(["dibao", "乱写"]);
+const dState = JSON.parse(fs.readFileSync(path.join(HOME, "state.json"), "utf8"));
+const dLog = fs.readFileSync(path.join(HOME, "alarm.log"), "utf8");
+ok(dOn.code === 0 && dOn.out.includes("开了：每天早上八点以后出门打捞一回") && dOff.out.includes("关了") && dState.dibao === false && dBad.code !== 0 && dBad.out.includes("用法：node kfs-alarm.mjs dibao | dibao try | dibao on | dibao off"),
+  "邸报：dibao on / off 交给后台开关每天早上那一回，记在这台电脑上；乱写的照实说用法");
+ok(dRun.out.includes("出门了") && dRun.out.includes("出了一回门：捞回 0 份") && (dRun.out.match(/没去成/g) || []).length >= 9 && dLog.includes("邸报：出了一回门") && dLog.includes("邸报每天早上那一回：开了"),
+  `邸报：手敲 dibao，后台出一回门、把每一站怎么样印回来（这台机器上都没去成），日志里记一行（${dRun.out.split("\n")[1] || dRun.out.slice(0, 80)}）`);
 
 const stat = alarm(["status"]);
 ok(stat.out.includes("在跑") && stat.out.includes("放进去了"), "看看（status）：在跑、最近的日志");
