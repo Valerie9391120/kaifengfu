@@ -934,7 +934,7 @@ async function run() {
     }
   };
 
-  // 邸报（见 dibao.js）：手敲的先办；每天早上八点那一回开着（st.dibao）、到点了、今天还没出过，就出门。
+  // 邸报（见 dibao.js）：手敲的先办；每天早上八点那一回开着（st.dibao，没敲过 dibao off 就是开着）、到点了、今天还没出过，就出门。
   // 出门以前先拉一遍最新的（单子她那头收藏的时候也会写那几份），拉不到这一回不出
   const dibaoTick = async (ctx) => {
     const reqs = dibaoReqs.splice(0);
@@ -948,7 +948,8 @@ async function run() {
     const answer = (r) => manual.forEach((x) => x.reply(r));
     let auto = false;
     if (!manual.length) {
-      if (!st.dibao || stopping || st.pending) return;
+      // 12 月 1 日界面接上了：没敲过 dibao off 的就算开着（原来要敲 dibao on 才开）
+      if (st.dibao === false || stopping || st.pending) return;
       auto = !dueNow(readIndex(await store.get(DIBAO_KEY)), Date.now());
       if (!auto) return;
     }

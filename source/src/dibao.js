@@ -14,7 +14,9 @@
 //   kfs2:dibao:i:<编号>    一份的小抄：{ id, day, at, title, site, org, cat, url, pic, n, cut, keep }（头一晚的三份另有 gist）
 //                         n：译文多少字；cut：原文太长或者后面没译成，只译了前面；cap：图底下那一行说明、by：作者（网页上有才有）
 //                         pic：有没有图（"raw" 是闹钟取回来的原图，还没压；1 是手机压过的）；keep：{ who: "her"|"him", at }，收藏了才有
-//   kfs2:dibao:t:<编号>    那一份的正文（译文，段和段之间空一行）。正文长，另放一条：列单子、翻收藏的时候不用把每篇都取出来
+//                         rd：读到哪儿了 { l: "zh"|"orig", c: 第几段译的（从 0 起）, f: 在那一段里走了几成 }，读到最后一折就去掉（她 12 月 1 日要的：合上再翻开接着读）
+//   kfs2:dibao:t:<编号>    那一份的正文（译文，段和段之间空一行；一段一段译的，段和段之间另夹一个分页符 \f，原文那边夹在同样的地方，
+//                         12 月 1 日以后捞的才有）。正文长，另放一条：列单子、翻收藏的时候不用把每篇都取出来
 //   kfs2:dibao:o:<编号>    那一份的原文（闹钟从网页上取下来的字，译了多少存多少；原文本来就是中文的不另存）。
 //                         她 12 月 1 日要的“右上角中英切换”用它；小抄里的 lang 记着原文是哪种字（"latin" 西文、"ja" 日文、"zh" 中文）
 //   kfs2:dibao:p:<编号>    那一份的图（data URL）
@@ -111,9 +113,23 @@ export function readItem(raw) {
     url: d.url,
     pic: d.pic === "raw" ? "raw" : d.pic ? 1 : 0,
     ...(keep ? { keep } : {}),
+    ...(readRd(d.rd) ? { rd: readRd(d.rd) } : {}),
   };
 }
 export const packItem = (it) => JSON.stringify({ v: 1, ...it });
+// 读到哪儿（存法见最上面 rd）
+export function readRd(d) {
+  if (!d || typeof d !== "object") return null;
+  const l = d.l === "orig" ? "orig" : d.l === "zh" ? "zh" : "";
+  const c = Math.floor(Number(d.c));
+  const f = Number(d.f);
+  if (!l || !(c >= 0) || c > 999 || !(f >= 0)) return null;
+  return { l, c, f: Math.min(1, Math.round(f * 1000) / 1000) };
+}
+// 一段一段译的分界（见最上面 kfs2:dibao:t:）
+export const CHUNK_MARK = "\f";
+export const CHUNK_JOIN = "\n\n" + CHUNK_MARK;
+export const plainText = (s) => String(s == null ? "" : s).split(CHUNK_MARK).join("");
 const clip = (s, n) => Array.from(String(s == null ? "" : s).replace(/\s+/g, " ").trim()).slice(0, n).join("");
 
 // 收藏、取消收藏（回新的一份）

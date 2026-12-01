@@ -11,7 +11,7 @@
 import { newId } from "../src/util.js";
 import { costOf, usageKey } from "../src/models.js";
 import {
-  DIBAO_KEY, DIBAO_ITEM, itemKey, picKey, textKey, origKey, langOf, PAGE_TEXT_MAX, BODY_MIN, splitChunks, HEAD_SYSTEM, headUser, NEXT_SYSTEM, nextUser, parseHead, parseNext, DAILY_MAX, STOPS_MAX, dayOf, readIndex, packIndex, readItem, packItem, expired, prune, dueNow, pickStops, seenUrls,
+  CHUNK_JOIN, plainText, DIBAO_KEY, DIBAO_ITEM, itemKey, picKey, textKey, origKey, langOf, PAGE_TEXT_MAX, BODY_MIN, splitChunks, HEAD_SYSTEM, headUser, NEXT_SYSTEM, nextUser, parseHead, parseNext, DAILY_MAX, STOPS_MAX, dayOf, readIndex, packIndex, readItem, packItem, expired, prune, dueNow, pickStops, seenUrls,
   safeUrl, normUrl, pageMeta, articleText, pageLinks, imageInfo, picOk, PIC_RAW_MAX, PICK_SYSTEM, pickUser, parsePick,
 } from "../src/dibao.js";
 import { ROAD } from "../src/dibaoRoad.js";
@@ -263,8 +263,9 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
           }
           bodies.push(more);
         }
-        const text = bodies.join("\n\n");
-        const n = Array.from(text).length;
+        // 一段一段译的，段和段之间夹一个分页符（\f，原文那边在同样的地方夹）：她在界面上译文、原文换着看的时候，照它对到同一处（见 src/dibao.js 的 CHUNK_MARK）
+        const text = bodies.join(CHUNK_JOIN);
+        const n = Array.from(plainText(text)).length;
         if (n < BODY_MIN) {
           note("译出来的字太少，不算一篇");
           break;
@@ -272,7 +273,7 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
         const id = newId();
         // 原文留一份（译了几段留几段），界面上切着看用；原文本来就是中文的，译文就是它，不另存
         const lang = langOf(full);
-        const orig = lang === "zh" ? "" : parts.slice(0, bodies.length).join("\n\n");
+        const orig = lang === "zh" ? "" : parts.slice(0, bodies.length).join(CHUNK_JOIN);
         const withPic = !!(pic && head.pic);
         if (pic && !head.pic) picWhy = "小模型看了说不是这篇的配图";
         const item = { id, day: today, at: Date.now(), title: head.title, site: stop.name, org: stop.org, cat: stop.cat, url: art.url, pic: withPic ? "raw" : 0, n, ...(cut ? { cut: true } : {}), ...(withPic && head.cap ? { cap: head.cap } : {}), ...(head.by ? { by: head.by } : {}), lang };
@@ -282,7 +283,7 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
           if (orig) await store.set(origKey(id), orig);
           await store.set(itemKey(id), packItem(item));
         }
-        items.push({ ...item, body: text, origN: orig ? Array.from(orig).length : 0 });
+        items.push({ ...item, body: plainText(text), origN: orig ? Array.from(plainText(orig)).length : 0 });
         note(`捞到一份《${item.title}》，译了 ${n} 个字${parts.length > 1 ? `（分 ${bodies.length} 段${cut ? "，没译完" : ""}）` : ""}${withPic ? "，有图" : `，没配图：${picWhy}`}`);
         done = true;
       }

@@ -2,7 +2,7 @@
 import {
   DIBAO_KEY, itemKey, picKey, DAILY_MAX, KEEP_DAYS, HOUR, STOPS_MAX, TRIES_MAX, RETRY_GAP, SITE_REST, dayOf, daysApart, readIndex, packIndex, readItem, packItem,
   keepItem, unkeepItem, expired, prune, dueNow, pickStops, seenUrls, safeUrl, absUrl, normUrl, unescapeHtml, pageMeta, articleText, pageLinks, imageInfo, picOk,
-  PICK_SYSTEM, pickUser, parsePick, HEAD_SYSTEM, headUser, NEXT_SYSTEM, nextUser, parseHead, parseNext, splitChunks, tidyBody, textKey, origKey, langOf, CHUNK, PAGE_TEXT_MAX, BODY_MIN, PIC_RAW_MAX,
+  PICK_SYSTEM, pickUser, parsePick, HEAD_SYSTEM, headUser, NEXT_SYSTEM, nextUser, parseHead, parseNext, splitChunks, tidyBody, textKey, origKey, CHUNK_MARK, plainText, readRd, langOf, CHUNK, PAGE_TEXT_MAX, BODY_MIN, PIC_RAW_MAX,
 } from "../src/dibao.js";
 import { ROAD } from "../src/dibaoRoad.js";
 import { runDibao, dibaoReport, netGet, SMALL_MODEL } from "../alarm/dibao.js";
@@ -112,6 +112,11 @@ const h1 = parseHead(`标题：巴特勒医生和哲人石\n配图：要\n译文
 ok(h1.title === "巴特勒医生和哲人石" && h1.pic === true && h1.body === BODY && h1.body.split("\n\n").length === 4, "头一段回的：标题、配图、“译文：”后面一直到完都是正文，分段留着");
 ok(parseHead(`好的。\n**标题**：《巴特勒医生和哲人石》\n- 配图: 不要（是网站的标志）\n**译文**:\n${BODY}`).pic === false && parseHead(`好的。\n**标题**：《巴特勒医生和哲人石》\n**译文**:\n${BODY}`).title === "巴特勒医生和哲人石" && parseHead(`标题：题\n译文：${gist}`).body === gist,
   "加了粗、套了书名号、半角冒号都认；没写配图的不配；“译文：”后面不换行直接写的也认");
+{ // 读到哪儿
+  const base = { id: "x1", title: "题", url: "https://a.example/p", day: "2026-12-01" };
+  ok(eq(readItem(JSON.stringify({ ...base, rd: { l: "orig", c: 2, f: 0.4567 } })).rd, { l: "orig", c: 2, f: 0.457 }) && !("rd" in readItem(JSON.stringify({ ...base, rd: { l: "fr", c: 1, f: 0 } }))) && !("rd" in readItem(JSON.stringify({ ...base, rd: { l: "zh", c: -1, f: 0 } }))) && readRd({ l: "zh", c: 0, f: 3 }).f === 1 && readRd(null) === null && !("rd" in readItem(JSON.stringify(base))),
+    "读到哪儿：认 zh / orig、第几段、几成（几成最多到一）；乱写的不认");
+}
 ok(parseHead(`标题：重新定义“diva”\n译文：\n${BODY}`).title === "重新定义“diva”" && parseHead(`标题：“diva”是谁\n译文：\n${BODY}`).title === "“diva”是谁" && parseHead(`标题：《“diva”的来历》\n译文：\n${BODY}`).title === "“diva”的来历" && parseHead(`标题：“重新定义”\n译文：\n${BODY}`).title === "重新定义",
   "题目末尾、开头的引号是题目自己的不剥；外头包着一整对的才剥");
 ok(eq(parseHead("不要：这是栏目页，只有一堆链接"), { skip: "这是栏目页，只有一堆链接" }) && parseHead("不要：").skip === "不是文章" && parseHead("这个网页挺有意思的") === null && parseHead("标题：只有题目没有译文") === null && parseHead("") === null, "不是文章的那一行；没照格式写的、有标题没译文的不算");
@@ -327,8 +332,11 @@ const NOW = at(2026, 12, 1, 8, 3);
   const w = mk(12000); const store = mkStore();
   const r = await runDibao({ store, cloud: w.cloud, settings: {}, now: NOW, log: () => {}, get: w.get, road: one });
   const txt = store.m.get(textKey(r.items[0].id));
-  ok(r.items.length === 1 && eq(w.asked, ["pick", "head", "next:2/3", "next:3/3"]) && txt.split("后面的一段。").length === 3 && txt.startsWith(gist) && !r.items[0].cut && readItem(store.m.get(itemKey(r.items[0].id))).n === Array.from(txt).length && r.notes[0].includes("（分 3 段）"),
+  ok(r.items.length === 1 && eq(w.asked, ["pick", "head", "next:2/3", "next:3/3"]) && txt.split("后面的一段。").length === 3 && txt.startsWith(gist) && !r.items[0].cut && readItem(store.m.get(itemKey(r.items[0].id))).n === Array.from(plainText(txt)).length && r.notes[0].includes("（分 3 段）"),
     `一万二千字的一篇：分三段译，接起来存成一篇（${w.asked.join()}）`);
+  const ori = store.m.get(origKey(r.items[0].id));
+  ok(txt.split(CHUNK_MARK).length === 3 && txt.includes("\n\n" + CHUNK_MARK + "后面的一段。") && ori.split(CHUNK_MARK).length === 3 && !r.items[0].body.includes(CHUNK_MARK) && !dibaoReport(r).includes(CHUNK_MARK),
+    "译文、原文在一段一段译的地方夹着分页符（界面上换着看对位置用），印给她看的那一屏里没有");
   const w2 = mk(80000); const store2 = mkStore();
   const r2 = await runDibao({ store: store2, cloud: w2.cloud, settings: {}, now: NOW, log: () => {}, get: w2.get, road: one });
   ok(r2.items.length === 1 && readItem(store2.m.get(itemKey(r2.items[0].id))).cut === true && w2.asked.filter((x) => x.startsWith("next")).length <= Math.ceil(PAGE_TEXT_MAX / 4000) && dibaoReport(r2).includes("只译了前面"), `八万字的一篇：只译前三万六千字，记着没译完（问了 ${w2.asked.length} 回）`);
