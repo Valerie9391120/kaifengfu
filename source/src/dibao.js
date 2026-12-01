@@ -124,7 +124,7 @@ export function readRd(d) {
   const c = Math.floor(Number(d.c));
   const f = Number(d.f);
   if (!l || !(c >= 0) || c > 999 || !(f >= 0)) return null;
-  return { l, c, f: Math.min(1, Math.round(f * 1000) / 1000) };
+  return { l, c, f: Math.min(1, Math.round(f * 10000) / 10000) };
 }
 // 一段一段译的分界（见最上面 kfs2:dibao:t:）
 export const CHUNK_MARK = "\f";
@@ -149,6 +149,22 @@ export function prune(ix, today) {
     else days[k] = v;
   }
   return { index: { ...ix, days }, gone };
+}
+
+// ---- 手机这头 ----
+// 桌上摆哪几册：这三天捞回来的（收没收藏都摆），新的一天在前，同一天的照捞回来的先后；
+// 只在收藏里的：三天以前收的（桌上没有了），后收的在前
+const fresh = (it, today) => !!it.day && daysApart(it.day, today) < KEEP_DAYS;
+export function deskOf(items, today) {
+  const desk = items.filter((it) => fresh(it, today)).sort((a, b) => (a.day === b.day ? a.at - b.at : a.day < b.day ? 1 : -1));
+  const kept = items.filter((it) => it.keep && !fresh(it, today)).sort((a, b) => (b.keep.at || 0) - (a.keep.at || 0));
+  return { desk, kept };
+}
+// 南衙那一行的小字
+export function dibaoSub(items, today) {
+  const n = items.filter((it) => it.day === today).length;
+  const k = items.filter((it) => it.keep).length;
+  return (n ? `今天捞回 ${n} 份` : "今天的还没捞回来") + (k ? `，收着 ${k} 份` : "");
 }
 
 // ---- 今天该不该出门 ----

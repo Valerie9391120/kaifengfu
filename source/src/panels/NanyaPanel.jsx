@@ -26,7 +26,8 @@ const ROWS = [
   { key: "music", icon: "music", name: "网易云", soon: true },
   // 邸报：放那边的我自己出门逛网页、回来想写就写（卿卿 10 月 17 日夜里说的，界面她来设计；10 月 18 日凌晨先挂上，
   // 她说“和网易云打 pk”，两样谁先动工还没定，见开发说明“下一步：邸报、同页手帐”那一节）
-  { key: "gazette", icon: "gazette", name: "邸报", soon: true },
+  // 12 月 1 日盖好了：她做的札子，每天早上闹钟出门捞回来最多三份（见 ../dibao.js、DibaoPage.jsx）。小字写今天捞回几份、收着几份
+  { key: "gazette", icon: "gazette", name: "邸报" },
 ];
 
 export const SOON_SUB = "营造中";

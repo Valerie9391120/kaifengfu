@@ -87,6 +87,8 @@ import { BOX_KEY, BOX_AUDIO, packEntry, keptText, listEntries, sameVoiceIds, fin
 import { CangyinPage, TRAD_KEY } from "./cangyin/CangyinPage.jsx";
 import { TH_KEY, TH_IMG, THUMB_SIDE, packEntry as packTh, packGone, readEntry as readTh, listEntries as listTh, drawsOf, toCollect, thSub, blanksOf, withBlanks } from "./tuhua.js";
 import { TuhuaPage } from "./panels/TuhuaPage.jsx";
+import { DibaoPage, listDibao } from "./panels/DibaoPage.jsx";
+import { dibaoSub, dayOf as dibaoDay } from "./dibao.js";
 import { CallPage } from "./call/CallPage.jsx";
 import { FOX_CHAT, FOX_TITLE, FOX_STATE, FOX_DOORS, FOX_TASK, isFoxChat, wakeOn, readFoxState, foxSub, taskNote } from "./fox.js";
 import { FoxSection } from "./panels/FoxSection.jsx";
@@ -476,6 +478,7 @@ export default function App({ account = {} }) {
   const [boxList, setBoxList] = useState([]);
   // 图画院（见 tuhua.js）：开着没有、收着的那几张；这次打开以后把所有对话翻过一遍没有（翻过就不再翻，别的设备同步来新画好的图再翻）
   const [thOpen, setThOpen] = useState(false);
+  const [dibaoOpen, setDibaoOpen] = useState(false); // 邸报那一层（见 panels/DibaoPage.jsx）
   const [thList, setThList] = useState([]);
   const thSwept = useRef(false);
   // 他写了、还没画出来的那几张（tuhua.js 的 blanksOf）：图画院里挂成空白的轴，点一下才画。点开南衙、点开图画院的时候各翻一遍
@@ -6099,7 +6102,7 @@ export default function App({ account = {} }) {
   // 只认一根手指。落下了第二根，这一回就不算划侧栏了（拖到一半的弹回去），等手指全抬起来再从头认：
   // 整页不许捏以后，两根手指往里一捏，头一根正好是往右走的，原来会被当成右划、把侧栏带出来
   const onTouchStart = (e) => {
-    if (sheet || historyOpen || splash || viewer || menu || diaryOpen || boxOpen || thOpen || docView || recapView || lotusOpen || qxOpen || pdOpen || deskOpen) return;
+    if (sheet || historyOpen || splash || viewer || menu || diaryOpen || boxOpen || thOpen || dibaoOpen || docView || recapView || lotusOpen || qxOpen || pdOpen || deskOpen) return;
     if (e.touches.length > 1) {
       touch.current = null;
       setDragX(null);
@@ -6112,7 +6115,7 @@ export default function App({ account = {} }) {
     const s = touch.current;
     if (!s) return;
     // 手指还按着的工夫里冒出了菜单、面板（长按气泡就是）：底下的侧栏不跟着这根手指走，这一回也不算了
-    if (sheet || historyOpen || splash || viewer || menu || diaryOpen || boxOpen || thOpen || docView || recapView || lotusOpen || qxOpen || pdOpen || deskOpen) {
+    if (sheet || historyOpen || splash || viewer || menu || diaryOpen || boxOpen || thOpen || dibaoOpen || docView || recapView || lotusOpen || qxOpen || pdOpen || deskOpen) {
       touch.current = null;
       setDragX(null);
       return;
@@ -6239,7 +6242,7 @@ export default function App({ account = {} }) {
   // 对话页（或侧栏）在最上面时，底边自己接得上那条色块，告诉 main.jsx 别再盖淡出
   // 并蒂莲那一层不算在里头：那层淡出（main.jsx 的 BottomMist）在外壳外头、层高 60，会盖到并蒂莲上面；
   // 那一层开着的时候网页底色是黑的，本来也不该淡进浅色（见 panels/LotusPage.jsx）
-  const chatOnTop = !splash && !sheet && !historyOpen && !diaryOpen && !boxOpen && !thOpen && !menu && !viewer && !copySheet && !chatMenu && !renaming && !docView && !recapView && !pageView;
+  const chatOnTop = !splash && !sheet && !historyOpen && !diaryOpen && !boxOpen && !thOpen && !dibaoOpen && !menu && !viewer && !copySheet && !chatMenu && !renaming && !docView && !recapView && !pageView;
   useEffect(() => {
     const r = document.documentElement;
     if (chatOnTop) r.setAttribute("data-kfs-chat", "");
@@ -6541,7 +6544,7 @@ export default function App({ account = {} }) {
       return (
         <Sheet title="南衙" onClose={() => setSheet(null)}>
           <NanyaPanel
-            subs={{ fox: foxSub({ on: wakeOn(settings), state: foxState, now: now.getTime() }), diary: diarySub, jianghu: nanyaSub(latestGame() && latestGame().board), voicebox: boxSub(boxList.length), tuhua: thSub(thList.length, blanksNow().length), qx: hasLots(qxPool) ? `签库里 ${poolSize(qxPool)} 条签` : "签库还空着", pindou: PD_SUB }}
+            subs={{ fox: foxSub({ on: wakeOn(settings), state: foxState, now: now.getTime() }), diary: diarySub, jianghu: nanyaSub(latestGame() && latestGame().board), voicebox: boxSub(boxList.length), tuhua: thSub(thList.length, blanksNow().length), gazette: dibaoSub(listDibao(), dibaoDay(now.getTime())), qx: hasLots(qxPool) ? `签库里 ${poolSize(qxPool)} 条签` : "签库还空着", pindou: PD_SUB }}
             open={{
               // 狐宇宙：菜单、侧栏收起，盖上他屋里那一层（一张书案，见 desk/DeskPage.jsx）；原来那一页（狐宇宙那段对话）成了案上信笺里的信匣
               fox: openDesk,
@@ -6563,6 +6566,12 @@ export default function App({ account = {} }) {
                 setThOpen(true);
                 sweepTh();
                 scanBlanks();
+              },
+              // 邸报：菜单收起，那一层盖上来（她做的札子，见 panels/DibaoPage.jsx）；左上角箭头回到侧栏（同图画院）。聊天里正放着的语音停下
+              gazette: () => {
+                stopVoice();
+                setSheet(null);
+                setDibaoOpen(true);
               },
               // 秘戏钱匣：菜单、侧栏都收起，盖上那一层（见 qx/QxPage.jsx）；叉一点回到眼前这段对话（她丢进来的签在这儿，他关上以后回）。
               // 聊天里正放着的语音停下（锦盒自己有声音）
@@ -7363,6 +7372,8 @@ export default function App({ account = {} }) {
           }}
         />
       )}
+
+      {dibaoOpen && <DibaoPage now={now} onBack={() => setDibaoOpen(false)} />}
 
       {thOpen && <TuhuaPage entries={withBlanks(thList, blanksNow())} imgOf={thImgOf} now={now} onBack={() => setThOpen(false)} onRemove={dropTh} onRename={renameTh} states={draws} onPaint={paintTh} />}
 

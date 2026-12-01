@@ -114,7 +114,7 @@ ok(parseHead(`好的。\n**标题**：《巴特勒医生和哲人石》\n- 配�
   "加了粗、套了书名号、半角冒号都认；没写配图的不配；“译文：”后面不换行直接写的也认");
 { // 读到哪儿
   const base = { id: "x1", title: "题", url: "https://a.example/p", day: "2026-12-01" };
-  ok(eq(readItem(JSON.stringify({ ...base, rd: { l: "orig", c: 2, f: 0.4567 } })).rd, { l: "orig", c: 2, f: 0.457 }) && !("rd" in readItem(JSON.stringify({ ...base, rd: { l: "fr", c: 1, f: 0 } }))) && !("rd" in readItem(JSON.stringify({ ...base, rd: { l: "zh", c: -1, f: 0 } }))) && readRd({ l: "zh", c: 0, f: 3 }).f === 1 && readRd(null) === null && !("rd" in readItem(JSON.stringify(base))),
+  ok(eq(readItem(JSON.stringify({ ...base, rd: { l: "orig", c: 2, f: 0.45678 } })).rd, { l: "orig", c: 2, f: 0.4568 }) && !("rd" in readItem(JSON.stringify({ ...base, rd: { l: "fr", c: 1, f: 0 } }))) && !("rd" in readItem(JSON.stringify({ ...base, rd: { l: "zh", c: -1, f: 0 } }))) && readRd({ l: "zh", c: 0, f: 3 }).f === 1 && readRd(null) === null && !("rd" in readItem(JSON.stringify(base))),
     "读到哪儿：认 zh / orig、第几段、几成（几成最多到一）；乱写的不认");
 }
 ok(parseHead(`标题：重新定义“diva”\n译文：\n${BODY}`).title === "重新定义“diva”" && parseHead(`标题：“diva”是谁\n译文：\n${BODY}`).title === "“diva”是谁" && parseHead(`标题：《“diva”的来历》\n译文：\n${BODY}`).title === "“diva”的来历" && parseHead(`标题：“重新定义”\n译文：\n${BODY}`).title === "重新定义",
