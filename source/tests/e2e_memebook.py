@@ -90,7 +90,8 @@ with sync_playwright() as p:
     st0 = static_of(chats()[-1]); tail0 = tail_of(st0)
     ok(tail0.startswith("表情包库（这里只列名字。") and tail0.split("\n")[1] == "、".join(m["name"] for m in BAKED) and BAKED[0]["file"] not in st0 and "表情包索引（文件名" not in st0 and "[MEME:名字]" in st0,
        f"名帖最后是表情包库那一段：抬头，下面一行 {N0} 个名字；一个文件名都没有，【回复格式】里教的是照名字发")
-    ok(any(t["name"] == "book_look" for t in chats()[-1]["body"]["tools"]) and chats()[-1]["body"]["tools"][-1]["name"] == "book_look", "平常聊天带着翻库那一样（排在最后）")
+    names_ = [t["name"] for t in chats()[-1]["body"]["tools"]]
+    ok("book_look" in names_ and names_[-3:] == ["book_look", "dibao_read", "dibao_keep"], f"平常聊天带着翻库那一样（排在翻邸报那两样前面，12 月 1 日起邸报那两样排最后）（{names_[-3:]}）")
     smile(pa)
     p0 = panel(pa)
     ok(p0["plusFirst"] and p0["n"] == N0 and p0["names"][0] == BAKED[0]["name"], f"表情包面板：头一格是加号，后面是原来那 {N0} 张")

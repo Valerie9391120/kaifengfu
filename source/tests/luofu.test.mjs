@@ -435,7 +435,7 @@ ok(makePreview([herQ, { ...lkStep, items: [], raw: "" }]) === "[翻了翻梦廊]
   const names0 = (cloud.bodies[0].tools || []).map((t) => t.name);
   const res = cloud.bodies[1] ? cloud.bodies[1].messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((x) => x.type === "tool_result") : [];
   const notes = b.puts[0].rows.flatMap((r) => (r.calls || []).map((c) => c.note)).filter(Boolean);
-  ok(names0.join() === chatTools.map((t) => t.name).concat("book_look").join() && !names0.includes("luofu_nap"), `任务到点那一回：工具同手机那头（翻梦廊那一样排在回屋那两样后面，再后面是翻库），不带那张床（${names0.join()}）`);
+  ok(names0.join() === chatTools.map((t) => t.name).concat("book_look", "dibao_read", "dibao_keep").join() && !names0.includes("luofu_nap"), `任务到点那一回：工具同手机那头（翻梦廊那一样排在回屋那两样后面，再后面是翻库、翻邸报），不带那张床（${names0.join()}）`);
   ok(res.length === 2 && res[0].content === lookApply(late, { action: "list" }).out && String(res[1].content).includes("入梦：2026-07-02") && notes.join("|") === "翻了翻梦廊|翻出梦廊里的一场：〈半夜的渡口〉",
     `他翻了梦廊、读了一场：照这台电脑上的进度替他翻（日期照她的时区），那段对话里两行小字（${notes.join("|")}）`);
   ok(!s.writes.includes(LUOFU_STATE) && s.m.get(LUOFU_STATE) === stText, "只读：进度一个字不写（只有替他睡的时候写）");

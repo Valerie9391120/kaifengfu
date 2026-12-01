@@ -20,6 +20,7 @@ import { makePreview } from "../src/chat/overview.js";
 import { wakeSection } from "../alarm/note.js";
 import { askRoom, askTask } from "../alarm/wake.js";
 import { LUOFU_LOOK_TOOLS } from "../src/luofu/parts.js";
+import { DIBAO_TOOLS } from "../src/dibaoTools.js";
 import { BOOK_TOOLS } from "../src/bookTools.js";
 
 let pass = 0, failN = 0;
@@ -89,7 +90,7 @@ const plain = buildSystem(sysArgs);
 const withR = buildSystem({ ...sysArgs, room: ROOM_SECTION });
 const both = buildSystem({ ...sysArgs, room: ROOM_SECTION, qx: "【秘戏钱匣】\n编的", game: { board: null } });
 ok(buildSystem({ ...sysArgs, room: "" }).staticText === plain.staticText && withR.nowNote === plain.nowNote, "不传、传空的：名帖一个字不变；【此刻】不变");
-ok(withR.staticText === plain.staticText.replace("【回复格式】", ROOM_SECTION + "\n\n【回复格式】") && withR.staticText.indexOf("【日记本】") < withR.staticText.indexOf("【你的屋子】"),
+ok(withR.staticText === plain.staticText.replace("【邸报】", ROOM_SECTION + "\n\n【邸报】") /* 12 月 1 日起这一段后面是【邸报】 */ && withR.staticText.indexOf("【日记本】") < withR.staticText.indexOf("【你的屋子】"),
   "开着：【日记本】后面多这一段，别的一个字不差");
 ok(both.staticText.indexOf("【日记本】") < both.staticText.indexOf("【你的屋子】") && both.staticText.indexOf("【你的屋子】") < both.staticText.indexOf("【秘戏钱匣】") && both.staticText.indexOf("【秘戏钱匣】") < both.staticText.indexOf("【江湖棋局】"),
   "排的次序：【日记本】【你的屋子】【秘戏钱匣】【江湖棋局】");
@@ -306,8 +307,8 @@ ok(both.staticText.indexOf("【日记本】") < both.staticText.indexOf("【你�
   await grow(s, 20, 2);
   let cloud = cloudOf([{ stop_reason: "tool_use", content: [use("tk1", "room_look", { what: "garden" }), use("tk2", "room_memo", { text: "答应了卿卿下次穿旗袍" })] }, said("人呢")]);
   let b = await askTask({ store: s, cloud, ctx: ctxOf(), task: { key: "kfs2:fox:task:x", raw: "+5m", set: Date.now() }, chat });
-  const want = [...DIARY_TOOLS, ...QX_TOOLS, ...ROOM_TOOLS, ...LUOFU_LOOK_TOOLS, ...BOOK_TOOLS].map((t) => t.name).join();
-  ok(names(cloud.bodies[0]).join() === want && sys(cloud.bodies[0]).includes("【你的屋子】"), `任务到点：工具同手机那头（翻日记、抽签、回屋这两样、翻梦廊、翻库，次序一样），名帖里有【你的屋子】（${names(cloud.bodies[0]).join()}）`);
+  const want = [...DIARY_TOOLS, ...QX_TOOLS, ...ROOM_TOOLS, ...LUOFU_LOOK_TOOLS, ...BOOK_TOOLS, ...DIBAO_TOOLS].map((t) => t.name).join();
+  ok(names(cloud.bodies[0]).join() === want && sys(cloud.bodies[0]).includes("【你的屋子】"), `任务到点：工具同手机那头（翻日记、抽签、回屋这两样、翻梦廊、翻库、翻邸报，次序一样），名帖里有【你的屋子】（${names(cloud.bodies[0]).join()}）`);
   const rs = results(cloud.bodies[1]);
   const memo = JSON.parse(s.m.get(MEMO_KEY + "tk2") || "null");
   const rowNotes = b.puts[0].rows.flatMap((r) => (r.calls || []).map((c) => c.note)).filter(Boolean);

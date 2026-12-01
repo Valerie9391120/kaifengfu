@@ -214,7 +214,7 @@ const sysArgs = { now: new Date(2026, 9, 21, 23, 0), memeList: [], hisAvatarName
 const plain = buildSystem(sysArgs);
 const withQ = buildSystem({ ...sysArgs, qx: sec });
 ok(buildSystem({ ...sysArgs, qx: "" }).staticText === plain.staticText, "不传、传空的：名帖一个字不变");
-ok(withQ.staticText === plain.staticText.replace("【回复格式】", sec + "\n\n【回复格式】") && withQ.staticText.indexOf("【日记本】") < withQ.staticText.indexOf("【秘戏钱匣】") && withQ.nowNote === plain.nowNote,
+ok(withQ.staticText === plain.staticText.replace("【邸报】", sec + "\n\n【邸报】") /* 12 月 1 日起这一段后面是【邸报】 */ && withQ.staticText.indexOf("【日记本】") < withQ.staticText.indexOf("【秘戏钱匣】") && withQ.nowNote === plain.nowNote,
   "签库有签：【日记本】后面、【回复格式】前面多这一段，别的一个字不差，【此刻】不变");
 const gamed = buildSystem({ ...sysArgs, qx: sec, game: { board: null } });
 ok(gamed.staticText.indexOf("【秘戏钱匣】") < gamed.staticText.indexOf("【江湖棋局】"), "摆着棋盘的：【秘戏钱匣】排在【江湖棋局】前头");
