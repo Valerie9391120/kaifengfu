@@ -54,10 +54,12 @@ body{position:fixed;inset:0}
 
 /* ---- 下面是这回添的 ---- */
 /* 后面露着的另外两册 */
-/* 合着的几册：影子用 drop-shadow 给在外头那一层上（毛边、圆角是 clip-path 剪的，box-shadow 会被剪掉） */
-#peeks{position:absolute;left:0;top:0;filter:drop-shadow(0 .6px .8px rgba(var(--shade),.20)) drop-shadow(0 6px 10px rgba(var(--shade),.16)) drop-shadow(0 16px 22px rgba(var(--shade),.10))}
-#thick{position:absolute;left:0;top:0;filter:drop-shadow(0 .6px .8px rgba(var(--shade),.22)) drop-shadow(0 8px 14px rgba(var(--shade),.18)) drop-shadow(0 22px 30px rgba(var(--shade),.12))}
+/* 合着的几册：影子是垫在最底下、跟封面一样大的一块（.pksh，box-shadow）。
+   原来是 #peeks、#thick 外头套 filter: drop-shadow——iPhone 的 Safari 上那一层平时画不出来，只在动的时候闪一下
+   （12 月 1 日 20:08 她发现后面两册看不见），所以不用 filter，每一层都给足宽高 */
+#peeks,#thick{position:absolute;left:0;top:0}
 .pk{position:absolute;left:0;top:0;transition:opacity .25s}
+.pksh{position:absolute;left:0;top:0;box-shadow:0 .6px 1px rgba(var(--shade),.16),0 6px 12px -2px rgba(var(--shade),.16),0 16px 26px -8px rgba(var(--shade),.12)}
 .ply2{position:absolute;left:0;top:0;background-image:linear-gradient(to right, rgba(var(--shade),0) 92%, rgba(var(--shade),.10)), linear-gradient(to bottom, rgba(var(--shade),0) 94%, rgba(var(--shade),.10))}
 .peek{position:absolute;left:0;top:0;background-size:240px 240px;cursor:pointer}
 /* 封面上的一圈边光：光从左上来，左边上边亮一线，右边下边暗一点（跟着毛边、圆角一起剪） */

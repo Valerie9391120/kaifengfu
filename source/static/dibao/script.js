@@ -847,20 +847,27 @@ function fillColophon() {
 // ---- 后面露着的另外两册 ----
 // 合着的一册底下那几层：封面右下错开一点点露出来的纸边，一层比一层暗一点，看得出这一册有厚度
 const PLY_N = 4;
+// 一层比一层暗一点：直接把颜色调暗（不用 filter: brightness，iPhone 上 filter 叠 clip-path 靠不住）
+function dim(hex, k) {
+  const n = parseInt(hex.slice(1), 16), f = (v) => Math.round(v * k);
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
 function plies(seed, leaf) {
   let s = "";
   for (let i = PLY_N; i >= 1; i--) {
     const dx = (0.9 * i).toFixed(2), dy = (1.25 * i).toFixed(2);
-    s += `<div class="ply2" style="width:${W}px;height:${H}px;transform:translate(${dx}px,${dy}px);background-color:${leaf};filter:brightness(${(1 - 0.028 * i).toFixed(3)});clip-path:${deckle(W, H, seed + i * 7, cornerR())}"></div>`;
+    s += `<div class="ply2" style="width:${W}px;height:${H}px;transform:translate(${dx}px,${dy}px);background-color:${dim(leaf, 1 - 0.028 * i)};clip-path:${deckle(W, H, seed + i * 7, cornerR())}"></div>`;
   }
   return s;
 }
 function buildThick() {
-  const b = book(), t = TONES[b.tone] || TONES[0];
-  $("thick").innerHTML = plies(900, t.leaf);
+  const b = book(), t = TONES[b.tone] || TONES[0], th = $("thick");
+  th.style.width = W + "px"; th.style.height = H + "px";
+  th.innerHTML = plies(900, t.leaf);
 }
 function buildPeeks() {
   peeksEl.innerHTML = ""; peekEls = [];
+  peeksEl.style.width = W + "px"; peeksEl.style.height = H + "px";
   buildThick();
   const rest = guest ? today.map((_, i) => i) : order.slice(1);
   // 从远到近画：越靠后的那一册露得越多、越往左上
@@ -869,9 +876,12 @@ function buildPeeks() {
     // 一册：底下几层纸边，上面封面（封面自己带毛边、圆角；影子是 #peeks 上的 drop-shadow 给的，clip-path 会把 box-shadow 剪掉）
     const g = document.createElement("div");
     g.className = "pk";
+    g.style.width = W + "px"; g.style.height = H + "px";
     g.style.transform = `translate(${-Math.round(W * PEEK_DX) * depth}px, ${-Math.round(H * PEEK_DY) * depth}px) rotate(${-PEEK_R * depth}deg)`;
     const tone = TONES[today[bi].tone];
-    g.innerHTML = plies(600 + bi * 31, tone.leaf);
+    // 最底下垫影子（跟封面一样大、一样圆的角），上面几层纸边
+    const R = cornerR().toFixed(1);
+    g.innerHTML = `<div class="pksh" style="width:${W}px;height:${H}px;border-radius:${R}px"></div>` + plies(600 + bi * 31, tone.leaf);
     const d = document.createElement("div");
     d.className = "peek";
     d.style.width = W + "px"; d.style.height = H + "px";
