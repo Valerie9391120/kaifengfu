@@ -14,6 +14,8 @@ import { fmtChars } from "../util.js";
 import { sepLabel } from "../days.js";
 import { pickRecap } from "../recap.js";
 import { roundsOf, notesOf, deskCards, boxOf } from "./parts.js";
+import { DibaoPage, listDibao } from "../panels/DibaoPage.jsx";
+import { dibaoSub, dayOf as dibaoDay } from "../dibao.js";
 
 /* global __KFS_DESK__ */
 // 狐宇宙那一层：他屋里的一张书案（那一页是 tools/make_desk.py 生成的，零件见 parts.js）。
@@ -117,7 +119,9 @@ export function DeskPage({ msgs, read, garden, dressing, closet = null, hidden =
   const rounds = useMemo(() => roundsOf(msgs, read), [msgs, read]);
   const notes = useMemo(() => notesOf(msgs), [msgs]); // 她留的、他还没醒来看的那几张：纸底下摆着
   const today = localDay(now.getTime());
-  const cards = useMemo(() => deskCards({ garden, today }), [garden, today]);
+  // 札子底下那一行小字：每回画都照存档现算（便宜），字变了卡片才重递；从邸报那一页回来也跟着换（收藏变了）
+  const dibaoLine = dibaoSub(listDibao(), dibaoDay(now.getTime()));
+  const cards = useMemo(() => deskCards({ garden, today, dibao: dibaoLine }), [garden, today, dibaoLine]);
   // 信匣里摆的（翻开着才算）；几点那一行照着现在写（今天、昨天），过一分钟跟着换
   const minute = Math.floor(now.getTime() / 60000);
   const boxRows = useMemo(() => (boxOn ? boxOf(msgs, { read, recaps: kit.recaps || [], now }) : []), [boxOn, msgs, read, kit.recaps, minute]);
@@ -253,6 +257,8 @@ export function DeskPage({ msgs, read, garden, dressing, closet = null, hidden =
       } else if (m.desk === "luofu") setSheet(m.which === "gallery" ? "gallery" : "pool");
       else if (m.desk === "dressing" && L.closet) setSheet(m.which === "closet" ? "closet" : m.which === "achv" ? "achv" : "mirror");
       else if (m.desk === "garden") setSheet(m.which === "book" ? "gbook" : m.which === "achv" ? "gachv" : "glook");
+      // 札子上点“翻开看看”：这一层上盖邸报那一页（同南衙进的那一页）；那一页左上角返回，回到案上（还推近着札子）
+      else if (m.desk === "dibao") setSheet("dibao");
       else if (m.desk === "close") L.onClose();
     };
     window.addEventListener("message", onMsg);
@@ -519,6 +525,7 @@ export function DeskPage({ msgs, read, garden, dressing, closet = null, hidden =
       {sheet === "glook" && <GardenLook state={garden} today={today} onClose={() => setSheet(null)} />}
       {sheet === "gbook" && <GardenBook state={garden} onClose={() => setSheet(null)} />}
       {sheet === "gachv" && <GardenAchievements state={garden} onClose={() => setSheet(null)} />}
+      {sheet === "dibao" && <DibaoPage now={now} onBack={() => setSheet(null)} />}
     </div>
   );
 }

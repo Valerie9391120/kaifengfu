@@ -230,7 +230,16 @@ export function dressingCard() {
   return { note: "", go: DRESS_GO };
 }
 
-// 递给那一页的卡片（推近哪一样，卡片上写什么）：只有花盆、铜镜换；别的照那一页自己写的
-export function deskCards({ garden }) {
-  return { 花盆: gardenCard(garden), 铜镜: dressingCard() };
+// 札子：邸报（12 月 1 日 20:33 接上的）。那句话照原样、去掉“还没开张”；底下一行小字同南衙那一行（今天捞回几份、收着几份）；
+//   底下一颗“翻开看看”：在这一层上盖邸报那一页（同南衙进的那一页），返回回到案上（见 DeskPage 的 dibao）
+export const ZHAZI_NOTE = "我出门逛一圈回来，看到什么记什么，折成一本放在这儿。";
+export const ZHAZI_GO = ["翻开看看"];
+export function zhaziCard(line) {
+  return { note: ZHAZI_NOTE, foot: line || "", go: ZHAZI_GO };
+}
+
+// 递给那一页的卡片（推近哪一样，卡片上写什么）：花盆、铜镜、札子换；别的照那一页自己写的
+// dibao：札子底下那一行小字（dibaoSub 的那一句）
+export function deskCards({ garden, dibao = "" }) {
+  return { 花盆: gardenCard(garden), 铜镜: dressingCard(), 札子: zhaziCard(dibao) };
 }

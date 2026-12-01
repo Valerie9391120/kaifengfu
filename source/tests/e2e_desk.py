@@ -31,7 +31,7 @@ LAYER = """() => { const l = document.querySelector('.kfs-desk'); if (!l) return
   return { rect: [r.left, r.top, r.width, r.height], z: s.zIndex, vis: s.visibility, frames: document.querySelectorAll('iframe').length, src: f ? f.getAttribute('src') : '',
     sandbox: f ? f.getAttribute('sandbox') : '', named: f ? !!f.getAttribute('name') : false, close: !!l.querySelector('.kfs-desk-close'),
     sheet: !!document.querySelector('.kfs-nanya'), bg: getComputedStyle(document.body).backgroundColor, note: (l.querySelector('.kfs-desk-note') || {}).textContent || '' }; }"""
-CARD = "() => ({ on: document.getElementById('card').classList.contains('on'), sub: document.getElementById('k-sub').textContent, title: document.getElementById('k-title').textContent, note: document.getElementById('k-note').textContent, acts: [...document.querySelectorAll('#k-acts button')].map((b) => b.textContent) })"
+CARD = "() => ({ on: document.getElementById('card').classList.contains('on'), sub: document.getElementById('k-sub').textContent, title: document.getElementById('k-title').textContent, note: document.getElementById('k-note').textContent, foot: document.getElementById('k-foot').hidden ? '' : document.getElementById('k-foot').textContent, acts: [...document.querySelectorAll('#k-acts button')].map((b) => b.textContent) })"
 BOX = """() => [...document.querySelectorAll('#xj .xj-b-in > *')].map((e) => { const t = e.querySelector('.xj-t'), r = (t || e).getBoundingClientRect(), in_ = document.querySelector('#xj .xj-b-in').getBoundingClientRect();
   return { cls: e.className, text: e.innerText.trim(), font: getComputedStyle(t || e).fontFamily, seal: !!e.querySelector('.xj-seal'), img: (e.querySelector('img') || {}).src || '',
     left: Math.round(r.left - in_.left), right: Math.round(in_.right - r.right), k: e.dataset.k || '' }; })"""
@@ -131,7 +131,7 @@ def desk_frame(pg, timeout=120):
     return None
 
 
-TITLE = {"花盆": "园子", "铜镜": "妆台", "锦盒": "罗浮梦", "信笺": "你留的便签"}
+TITLE = {"花盆": "园子", "铜镜": "妆台", "锦盒": "罗浮梦", "信笺": "你留的便签", "札子": "邸报"}
 
 
 # 手指点进框里那一页：这台机器上 Chrome 有时候把点进框里的坐标折半（框在另一个进程里、又仿着两倍屏的时候，哪一回碰上说不准），
@@ -331,6 +331,29 @@ def run(browser):
         fr.evaluate("[...document.querySelectorAll('#k-acts button')].find((b) => b.textContent === '梦廊').click()")
         ok(poll(lambda: "梦廊里还没有留下梦。" in pg.locator(".kfs-desk .kfs-sheet-box").inner_text(), 5), "点梦廊：弹出梦廊那一页（还没有梦）")
         pg.locator(".kfs-desk .kfs-sheet-box").get_by_role("button", name="关闭").click(); time.sleep(0.6)
+        back_to_desk(fr)
+
+        # ---- 札子：邸报（12 月 1 日接上的）：卡片上那句话、底下一行小字同南衙那一行；“翻开看看”在这一层上盖邸报那一页，返回回到案上 ----
+        c = card_of(pg, fr, "札子")
+        ok(c["title"] == "邸报" and c["note"] == "我出门逛一圈回来，看到什么记什么，折成一本放在这儿。" and c["foot"] == "今天的还没捞回来" and c["acts"] == ["翻开看看"],
+           f"札子：那句话去掉了“还没开张”，底下一行小字写今天的还没捞回来，一颗翻开看看（{c}）")
+        shot(pg, "desk_2_zhazi")
+        fr.evaluate("[...document.querySelectorAll('#k-acts button')].find((b) => b.textContent === '翻开看看').click()")
+        ok(poll(lambda: pg.locator(".kfs-desk .kfs-dibao").count() == 1, 5) and poll(lambda: fr.evaluate("window.KFSROOM.hold"), 3),
+           "点翻开看看：这一层上盖邸报那一页，书案先不画")
+        dfr = None
+        def dibao_ready():
+            nonlocal_fr = next((f for f in pg.frames if "/assets/dibao-" in (f.url or "")), None)
+            return nonlocal_fr if nonlocal_fr and nonlocal_fr.evaluate("!!(window.__dibao && window.__dibao.ready)") else None
+        poll(lambda: dibao_ready() is not None, 15)
+        dfr = dibao_ready()
+        top = pg.evaluate("(() => { const d = document.querySelector('.kfs-desk .kfs-dibao').getBoundingClientRect(); return document.elementFromPoint(d.width / 2, d.height / 2).tagName; })()")
+        ok(dfr is not None and top == "IFRAME" and pg.evaluate("!!document.elementFromPoint(196, 426).closest('.kfs-dibao')"), f"邸报那一页起来了，压在书案上面（{top}）")
+        shot(pg, "desk_2_dibao")
+        if dfr:
+            dfr.evaluate("document.getElementById('back').click()")
+        ok(poll(lambda: pg.locator(".kfs-desk .kfs-dibao").count() == 0, 5) and pg.locator(".kfs-desk").count() == 1 and poll(lambda: not fr.evaluate("window.KFSROOM.hold"), 3) and fr.evaluate(CARD)["on"],
+           "邸报那一页左上角返回：回到案上，还推近着札子，接着画")
         back_to_desk(fr)
 
         # ---- 回开封府：回到原来那段对话 ----

@@ -103,7 +103,10 @@ await new DressingEngine(dr.store, { today: () => day(3) }).execute({ action: "s
 await new DressingEngine(dr.store, { today: () => day(3) }).execute({ action: "complete" });
 ok(eq(dressingCard(dr.st(), day(3)), blank) && eq(dressingCard(dr.st(), day(5)), blank), "完成了、第二天还没完成：照样不写字");
 const cards = deskCards({ garden: g.st(), dressing: dr.st(), today: day(5) });
-ok(eq(Object.keys(cards), ["花盆", "铜镜"]), "递给那一页的卡片只有花盆、铜镜两样（别的照那一页自己写的）");
+ok(eq(Object.keys(cards), ["花盆", "铜镜", "札子"]), "递给那一页的卡片只有花盆、铜镜、札子三样（别的照那一页自己写的）");
+// 札子（邸报，12 月 1 日接上的）：那句话去掉“还没开张”，底下一行小字同南衙那一行，一颗翻开看看
+ok(eq(cards["札子"], { note: "我出门逛一圈回来，看到什么记什么，折成一本放在这儿。", foot: "", go: ["翻开看看"] }), "札子：没给那一行小字就空着");
+ok(eq(deskCards({ garden: g.st(), today: day(5), dibao: "今天捞回 3 份，收着 1 份" })["札子"].foot, "今天捞回 3 份，收着 1 份"), "札子：底下那一行小字照递进来的写");
 ok(alarmLookLine === lookLine, "完成的那一身写成一行：狐宇宙里那一行小字和卡片上用的是同一个");
 
 // ---------- 闹钟那头：醒在屋里寄给他的 ----------

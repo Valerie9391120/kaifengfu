@@ -187,6 +187,7 @@ BRIDGE = r"""
       if (name === '锦盒' && (label === '梦库' || label === '梦廊')) { tell('luofu', { which: label === '梦库' ? 'pool' : 'gallery' }); return true; }
       if (name === '铜镜' && (label === '照镜子' || label === '衣柜' || label === '成就')) { tell('dressing', { which: label === '衣柜' ? 'closet' : label === '成就' ? 'achv' : 'mirror' }); return true; }
       if (name === '花盆' && (label === '看看园子' || label === '群芳谱' || label === '成就')) { tell('garden', { which: label === '群芳谱' ? 'book' : label === '成就' ? 'achv' : 'look' }); return true; }
+      if (name === '札子' && label === '翻开看看') { tell('dibao'); return true; }   // 邸报：开封府在这一层上盖邸报那一页
       return false;
     },
     letters: letters,
@@ -431,6 +432,8 @@ FONTS = (
     '@font-face{font-family:"XJ Doodle";src:url("__KFS_DESK_FILE__doodle.woff2") format("woff2");font-display:block}'
     # 开封府那一层在上面弹着梦库、梦廊的时候（hold）：推近以后底下那张卡片、提示先收起来，不从磨砂底下透上来
     "#stage.kfs-hold #card,#stage.kfs-hold #hint,#stage.kfs-hold #tip,#stage.kfs-hold #tag{opacity:0!important;transition:none!important}"
+    # 卡片底下那一行小字（开封府递进来的 foot，札子那张写今天捞回几份）
+    "#k-foot{margin:-6px 0 14px;font-size:12.5px;line-height:1.6;letter-spacing:.08em;color:var(--mute)}"
     "</style>\n"
 )
 # 6 安全规矩：脚本只许页面里自己的那几段（照内容记指纹，打包时算），别的只许同一个目录
@@ -439,6 +442,27 @@ head_end = html.find("</head>")
 if head_end < 0 or html.count("</head>") != 1:
     die("</head>")
 html = html[:head_end] + CSP + FONTS + html[head_end:]
+
+
+# 卡片底下多一行小字（开封府递进来的 foot）：页面上添一格，填卡片的时候跟着填
+def patch(old, new, what):
+    global html
+    if html.count(old) != 1:
+        die(what)
+    html = html.replace(old, new)
+
+
+patch('<p id="k-note"></p>', '<p id="k-note"></p><p id="k-foot" hidden></p>', "卡片（k-note）")
+patch("kNote.textContent=o&&o.note!=null?o.note:f.note;",
+      'kNote.textContent=o&&o.note!=null?o.note:f.note;var kFoot=document.getElementById("k-foot");if(kFoot){kFoot.textContent=o&&o.foot?String(o.foot):"";kFoot.hidden=!kFoot.textContent}',
+      "填卡片（fillCard）")
+# 左上角的返回：南衙里统一的那一个（见 src/ui/BackBtn.jsx 深色那一款）。光义那一页里的样子在这儿盖掉
+patch('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>',
+      '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 3.5 L6 9 L11.5 14.5"></path></svg></button>',
+      "返回的箭头")
+html = html.replace("</head>", "<style>#stage #back{left:max(10px,var(--safe-left,env(safe-area-inset-left,0px)));top:calc(var(--safe-top,env(safe-area-inset-top,0px)) + 8px);width:40px;height:40px;padding:0;border-radius:50%;color:rgba(247,240,228,.96);opacity:.82;display:grid;place-items:center;"
+                    "background:radial-gradient(closest-side,rgba(12,8,6,.46) 0%,rgba(12,8,6,.3) 50%,rgba(12,8,6,0) 100%)}#stage #back::before{content:none;display:none}"
+                    "#stage #back svg{width:18px;height:18px;filter:drop-shadow(0 0 1px rgba(12,8,6,.85)) drop-shadow(0 1px 3px rgba(12,8,6,.55))}</style>\n</head>", 1)
 html = html.replace("<title>古风书房庭院</title>", "<title>狐宇宙</title>") if "<title>古风书房庭院</title>" in html else die("标题")
 
 # 公开仓库：页面上摆得出来的字里不许有说到她的话、哪天几点（碰上了停下来，照着改那一页）
