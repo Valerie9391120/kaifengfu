@@ -173,18 +173,25 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
         const links = pageLinks(page.html, page.url).filter((l) => !seen.has(normUrl(l.url)));
         let link = null;
         let art = null;
-        if (links.length >= 4) {
+        // 这一站本身是不是一篇：路书上“专题”那一类多半是；链接没几条的也是。先读它自己
+        const self = { url: page.url, text: stop.name };
+        const selfOk = !depth && !seen.has(normUrl(page.url));
+        if (selfOk && (stop.cat === "专题" || links.length < 4)) {
+          link = self;
+          art = page;
+        } else if (links.length >= 4) {
           const i = parsePick(await ask(PICK_SYSTEM, [{ type: "text", text: pickUser(stop, links) }]), links.length);
-          if (i < 0) {
+          if (i >= 0) {
+            link = links[i];
+            art = await get(link.url);
+          } else if (selfOk && Array.from(articleText(page.html, 1300)).length >= 1200) {
+            // 链接里没挑中哪篇，可这一页自己字不少：多半它自己就是一篇（路书上直接给了文章网址的那种），读它
+            link = self;
+            art = page;
+          } else {
             note(depth ? "往里走了一层，还是没挑中哪篇" : "这一页上没挑中哪篇");
             break;
           }
-          link = links[i];
-          art = await get(link.url);
-        } else if (!depth && !seen.has(normUrl(page.url))) {
-          // 这一站本身就是一篇（路书上“专题”那一类多半是）
-          link = { url: page.url, text: stop.name };
-          art = page;
         } else {
           note(depth ? "往里走了一层，没有可看的" : "去过了，这一页上也没有别的可看");
           break;
@@ -264,7 +271,7 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
         const id = newId();
         const withPic = !!(pic && head.pic);
         if (pic && !head.pic) picWhy = "小模型看了说不是这篇的配图";
-        const item = { id, day: today, at: Date.now(), title: head.title, site: stop.name, org: stop.org, cat: stop.cat, url: art.url, pic: withPic ? "raw" : 0, n, ...(cut ? { cut: true } : {}) };
+        const item = { id, day: today, at: Date.now(), title: head.title, site: stop.name, org: stop.org, cat: stop.cat, url: art.url, pic: withPic ? "raw" : 0, n, ...(cut ? { cut: true } : {}), ...(withPic && head.cap ? { cap: head.cap } : {}) };
         if (!dry) {
           if (withPic) await store.set(picKey(id), `data:${pic.mime};base64,${pic.data}`);
           await store.set(textKey(id), text);
@@ -315,7 +322,7 @@ export function dibaoReport(r) {
   // 印给她看的只有开头一小段（看看译得怎么样）；整篇存在存档里，等界面接上了在邸报里读
   for (const it of r.items) {
     const head = Array.from(it.body || it.gist || "");
-    lines.push("", `【${it.cat}】${it.title}`, `  ${it.site}（${it.org}）`, `  ${it.url}`, `  一共 ${it.n || head.length} 个字${it.cut ? "（原文太长或者后面没译成，只译了前面）" : ""}，${it.pic ? "配了图" : "没配图"}。开头：`, "  " + head.slice(0, 280).join("").replace(/\n+/g, "\n  ") + (head.length > 280 ? "……" : ""));
+    lines.push("", `【${it.cat}】${it.title}`, `  ${it.site}（${it.org}）`, `  ${it.url}`, `  一共 ${it.n || head.length} 个字${it.cut ? "（原文太长或者后面没译成，只译了前面）" : ""}，${it.pic ? `配了图${it.cap ? `（图注：${it.cap}）` : ""}` : "没配图"}。开头：`, "  " + head.slice(0, 280).join("").replace(/\n+/g, "\n  ") + (head.length > 280 ? "……" : ""));
   }
   if (r.err) lines.push("", "问小模型的那一头不通：" + r.err);
   return lines.join("\n");

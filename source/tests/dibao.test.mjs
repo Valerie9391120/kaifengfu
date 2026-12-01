@@ -116,6 +116,9 @@ ok(eq(parseHead("不要：这是栏目页，只有一堆链接"), { skip: "这�
 ok(parseHead(`标题：正文里也有“不要：”这种字\n配图：要\n译文：\n他说：\n不要：别去。\n${gist}`).body.includes("不要：别去。") && Array.from(parseHead(`标题：${"长".repeat(80)}\n译文：\n${gist}`).title).length === 40, "正文里碰巧有“不要：”的不当成不要；标题最多四十个字");
 ok(parseHead(`<心声>我想想</心声>\n标题：巴特勒医生和哲人石\n配图：要\n译文：\n${gist}`).title === "巴特勒医生和哲人石" && parseNext(`<心声>接着</心声>\n译文：\n${gist}\n\n\n\n${gist}  `) === gist + "\n\n" + gist && parseNext("") === "", "前面带着心声的也认；后面几段回的就是译文（又写了“译文：”那一行的去掉，空行收成一行）");
 ok(tidyBody("甲  \r\n\n\n\n乙\u3000\n丙") === "甲\n\n乙\n丙", "译文收拾：行尾空白去掉，空行最多一行");
+ok(parseHead(`标题：题\n配图：要\n图注：一枚十七世纪的戒指，红石头嵌在金托上\n译文：\n${gist}`).cap === "一枚十七世纪的戒指，红石头嵌在金托上" && !("cap" in parseHead(`标题：题\n配图：不要\n图注：一枚戒指\n译文：\n${gist}`)) && !("cap" in parseHead(`标题：题\n配图：要\n图注：无\n译文：\n${gist}`)) && !("cap" in parseHead(`标题：题\n配图：要\n图注：（没有就不写这一行）\n译文：\n${gist}`))
+  && Array.from(parseHead(`标题：题\n配图：要\n图注：${"长".repeat(90)}\n译文：\n${gist}`).cap).length === 40 && readItem(packItem({ ...it0, cap: "一枚戒指" })).cap === "一枚戒指" && HEAD_SYSTEM.includes("图注：") && HEAD_SYSTEM.includes("不要自己编") && HEAD_SYSTEM.includes("拿不准也留"),
+  "图注：留图的时候才认，最多四十个字；写“无”的、照抄格式说明的不算；存得下");
 const parts = splitChunks(["a".repeat(3000), "b".repeat(3000), "c".repeat(100), "d".repeat(12000), "e".repeat(10)].join("\n\n"));
 ok(CHUNK === 5000 && eq(parts.map((x) => x.length), [3000, 3102, 5000, 5000, 2000, 10]) && parts[1] === "b".repeat(3000) + "\n\n" + "c".repeat(100) && eq(splitChunks("短短一段"), ["短短一段"]) && eq(splitChunks(""), []),
   `切段：照段落切，一段五千字以内，一段自己就超了的才硬切（${parts.map((x) => x.length).join()}）`);
@@ -275,6 +278,27 @@ const NOW = at(2026, 12, 1, 8, 3);
   const w2 = mk(true); const store2 = mkStore();
   const r2 = await runDibao({ store: store2, cloud: w2.cloud, settings: {}, now: NOW, log: () => {}, get: w2.get, road: one });
   ok(r2.items.length === 0 && eq(w2.asked, ["pick", "write", "pick", "write"]) && r2.notes.filter((n) => n.includes("往里再走一层")).length === 1 && r2.notes.some((n) => n.endsWith("不是文章（这是栏目页）")), "里头那一层还是栏目页：不再往里走，这一站空手");
+}
+{ // 这一站自己就是一篇的：“专题”那一类先读它自己；别的类链接里没挑中、可这一页字不少的，也读它自己
+  const selfArt = (h) => `<html><head><title>Self ${h}</title></head><body><article><h1>Self ${h}</h1><p>${("The stop page itself is the article. ").repeat(60)}</p>${[1, 2, 3, 4, 5, 6].map((i) => `<a href="/more/other-article-${i}">Another article title number ${i}</a>`).join("")}</article></body></html>`;
+  const mk = (pick) => {
+    const asked = []; const gets = [];
+    const get = async (url) => { gets.push(url); const u = new URL(url); return { url, html: u.pathname === "/" || u.pathname === "/topic" ? selfArt(u.hostname) : artHtml(u.pathname) }; };
+    const cloud = { callClaude: async (body) => { const sys = body.system[0].text; asked.push(sys === PICK_SYSTEM ? "pick" : sys === HEAD_SYSTEM ? "head" : "next");
+      return { model: body.model, content: [{ type: "text", text: sys === PICK_SYSTEM ? pick : `标题：这一站自己\n配图：不要\n译文：\n${BODY}` }], usage: { input_tokens: 1, output_tokens: 1 } }; } };
+    return { get, gets, asked, cloud };
+  };
+  const topic = [{ cat: "专题", name: "一篇专题", org: "机构", about: "x", kind: "专题", url: "https://t.example.org/topic" }];
+  const w = mk("选：1"); const store = mkStore();
+  const r = await runDibao({ store, cloud: w.cloud, settings: {}, now: NOW, log: () => {}, get: w.get, road: topic });
+  ok(r.items.length === 1 && r.items[0].url === "https://t.example.org/topic" && eq(w.asked, ["head"]) && w.gets.length === 1, `“专题”那一类的站：先读它自己，不去挑它页面上别的链接（${w.asked.join()}）`);
+  const plain = [{ cat: "饮食", name: "直接给了文章网址的一站", org: "机构", about: "x", kind: "报道", url: "https://p.example.org/" }];
+  const w2 = mk("选：无"); const store2 = mkStore();
+  const r2 = await runDibao({ store: store2, cloud: w2.cloud, settings: {}, now: NOW, log: () => {}, get: w2.get, road: plain });
+  ok(r2.items.length === 1 && r2.items[0].url === "https://p.example.org/" && eq(w2.asked, ["pick", "head"]), "别的类：链接里没挑中哪篇，可这一页自己字不少，就读它自己");
+  const w3 = mk("选：2"); const store3 = mkStore();
+  const r3 = await runDibao({ store: store3, cloud: w3.cloud, settings: {}, now: NOW, log: () => {}, get: w3.get, road: plain });
+  ok(r3.items.length === 1 && r3.items[0].url === "https://p.example.org/more/other-article-2", "别的类：挑中了就读挑中的那一篇");
 }
 { // 长文：一段一段译；太长的只译前面；后面哪一段没译成，前面的留着
   const long = (chars) => `<html><head><title>Long read</title></head><body><article>${Array.from({ length: Math.ceil(chars / 1000) }, (_, i) => `<p>${("Paragraph " + i + " of a long article. ").repeat(34).slice(0, 998)}</p>`).join("")}</article></body></html>`;
