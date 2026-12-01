@@ -8,7 +8,7 @@
 <title>邸报</title>
 <style>
 :root{
-  --bg:#e8e5e4;          /* 外面那一整张纸：灰白里带一点点紫 */
+  --bg:#dfd6c7;          /* 外面：一块纯米色（比札子深一点、暖一点，像旧桌布，札子才托得出来） */
   --cover:#f1ebdf;       /* 封面：暖一点的象牙白 */
   --leaf:#f4f0e7;        /* 里面的折页：浅旧宣纸 */
   --slip:#f8f5ee;        /* 题签 */
@@ -32,7 +32,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);overscroll-b
 body{position:fixed;inset:0}
 #stage{position:absolute;inset:0;touch-action:none;background-color:var(--bg);background-size:240px 240px;cursor:default}
 #scene{position:absolute;left:0;top:0;transform-origin:0 0}
-#shadow{position:absolute;top:0;border-radius:1px;box-shadow:0 .5px 1px rgba(var(--shade),.07),0 5px 14px -6px rgba(var(--shade),.10),0 18px 34px -20px rgba(var(--shade),.08)}
+#shadow{position:absolute;top:0;border-radius:5px;box-shadow:0 .5px 1px rgba(var(--shade),.07),0 5px 14px -6px rgba(var(--shade),.10),0 18px 34px -20px rgba(var(--shade),.08)}
 .stack{position:absolute;top:0;overflow:hidden;background-color:var(--leaf);background-size:240px 240px}
 .stack .tone{position:absolute;inset:0}
 .stack .ply{position:absolute;top:0;bottom:0;width:1.5px;background:linear-gradient(to right, rgba(var(--shade),.12) 0 .75px, rgba(255,255,255,.55) .75px 1.5px)}
@@ -54,7 +54,18 @@ body{position:fixed;inset:0}
 
 /* ---- 下面是这回添的 ---- */
 /* 后面露着的另外两册 */
-.peek{position:absolute;left:0;top:0;background-size:240px 240px;box-shadow:0 .5px 1px rgba(var(--shade),.08),0 6px 14px -8px rgba(var(--shade),.14);cursor:pointer;transition:opacity .25s}
+/* 合着的几册：影子用 drop-shadow 给在外头那一层上（毛边、圆角是 clip-path 剪的，box-shadow 会被剪掉） */
+#peeks{position:absolute;left:0;top:0;filter:drop-shadow(0 .6px .8px rgba(var(--shade),.20)) drop-shadow(0 6px 10px rgba(var(--shade),.16)) drop-shadow(0 16px 22px rgba(var(--shade),.10))}
+#thick{position:absolute;left:0;top:0;filter:drop-shadow(0 .6px .8px rgba(var(--shade),.22)) drop-shadow(0 8px 14px rgba(var(--shade),.18)) drop-shadow(0 22px 30px rgba(var(--shade),.12))}
+.pk{position:absolute;left:0;top:0;transition:opacity .25s}
+.ply2{position:absolute;left:0;top:0;background-image:linear-gradient(to right, rgba(var(--shade),0) 92%, rgba(var(--shade),.10)), linear-gradient(to bottom, rgba(var(--shade),0) 94%, rgba(var(--shade),.10))}
+.peek{position:absolute;left:0;top:0;background-size:240px 240px;cursor:pointer}
+/* 封面上的一圈边光：光从左上来，左边上边亮一线，右边下边暗一点（跟着毛边、圆角一起剪） */
+.rim{position:absolute;inset:0;pointer-events:none;background:
+  linear-gradient(to bottom, rgba(255,255,255,.55), rgba(255,255,255,0) 2.5px),
+  linear-gradient(to right, rgba(255,255,255,.45), rgba(255,255,255,0) 2.5px),
+  linear-gradient(to top, rgba(var(--shade),.13), rgba(var(--shade),0) 3px),
+  linear-gradient(to left, rgba(var(--shade),.10), rgba(var(--shade),0) 3px)}
 .peek .slip{pointer-events:none}
 /* 折页里的字 */
 .txt,#measure{position:absolute;overflow:hidden;color:var(--ink);font-family:var(--body);text-align:justify;word-break:break-word;line-break:strict;-webkit-hyphens:auto;hyphens:auto}
@@ -121,7 +132,8 @@ body{position:fixed;inset:0}
 #bar .pb svg{display:block}
 /* 字绕开右下角的剑兰：一条看不见的浮动块，形状只在剑兰那儿有宽度 */
 .nk{float:right}
-#back{padding:8px 10px 8px 4px !important}
+/* 返回：南衙里统一的那一个（见 src/ui/BackBtn.jsx）。左 10px、上 安全区 + 8px，40×40，很淡 */
+#back{width:40px;height:40px;padding:0 !important;margin:-2px 0 0 -4px;display:grid;place-items:center;opacity:.38;color:var(--ink)}
 .off{opacity:0 !important;pointer-events:none !important}
 /* 放大看图 */
 #zoom{position:absolute;inset:0;display:none;flex-direction:column;gap:16px;align-items:center;justify-content:center;background:rgba(40,36,52,.86);cursor:zoom-out}
@@ -149,6 +161,7 @@ body{position:fixed;inset:0}
   <div id="scene">
     <div id="peeks"></div>
     <div id="shadow"></div>
+    <div id="thick"></div>
     <div class="stack" id="stackL"><div class="tone"></div></div>
     <div class="stack" id="stackR"><div class="tone"></div></div>
     <div id="panels"></div>
@@ -160,7 +173,7 @@ body{position:fixed;inset:0}
   <div id="measure"></div>
 </div>
 <div id="bar">
-  <button id="back" aria-label="回去"><svg width="12" height="20" viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <button id="back" aria-label="返回"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M11.5 3.5 L6 9 L11.5 14.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <div id="pop" aria-label="点剑兰弹出来的几个键">
     <button class="pb" data-act="zh" aria-label="看译文">译</button>
     <button class="pb" data-act="orig" aria-label="看原文">原</button>

@@ -53,10 +53,11 @@ html[data-kfs-theme="heiye"] .kfs-pindou {
 .pd-scroll { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .pd-app { max-width: 1080px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px calc(26px + env(safe-area-inset-bottom, 0px)); }
 
-/* 顶上：叉、名字、看的样子 */
-.pd-top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.pd-close { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
-.pd-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+/* 顶上：返回、名字、看的样子。返回是南衙里统一的那一个（见 ui/BackBtn.jsx）：很淡的细“<”，没有底；
+   往左上挪一点，落在跟别的页一样的地方（左 10px、上 安全区 + 8px）；名字跟着往左靠 */
+.pd-top { display: flex; align-items: center; gap: 2px; margin-bottom: 12px; }
+.pd-close { flex: none; width: 40px; height: 40px; margin: -2px 0 0 -4px; display: grid; place-items: center; color: var(--ink); opacity: 0.38; }
+.pd-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pd-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .pd-title h1 { font-family: var(--serif); font-size: 21px; font-weight: 700; letter-spacing: 0.14em; line-height: 1; white-space: nowrap; }
 .pd-seal { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 3px; background: var(--seal); color: #fff; font: 700 12px/1 var(--serif); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6); transform: rotate(-7deg); flex: none; }

@@ -111,7 +111,7 @@ def run(browser):
     pg.locator(".kfs-dibao").wait_for(timeout=5000)
     fr = frame_of(pg)
     lay = pg.evaluate(LAYER)
-    ok(fr is not None and lay["rect"] == [0, 0, 393, 852] and lay["z"] == "60" and "/assets/dibao-" in lay["src"] and not lay["sheet"] and lay["bg"] == "rgb(232, 229, 228)",
+    ok(fr is not None and lay["rect"] == [0, 0, 393, 852] and lay["z"] == "60" and "/assets/dibao-" in lay["src"] and not lay["sheet"] and lay["bg"] == "rgb(223, 214, 199)",
        f"点了：菜单收起，盖一层全屏（层高 60），框里装着札子那一页；网页底色换成那一页的纸色（{lay}）")
     ok(lay["sandbox"] == "allow-scripts" and lay["named"], f"框是隔开的（sandbox 只给 allow-scripts），名字里带着暗号（{lay['sandbox']}）")
     if not fr:

@@ -170,8 +170,9 @@ def run(browser):
     ok(len(asked) == 1 and bool(lay) and "palette=celadon" in lay["src"], f"这时候才去下载那一页，下了一回；青绿主题带着青瓷去（{lay and lay['src']}）")
     bg = pg.evaluate("[getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).backgroundColor]")
     ok(bg == ["rgb(0, 0, 0)", "rgb(0, 0, 0)"], f"开着的时候网页底色换成黑的（底下空一条的手机上，系统画的那条跟着变黑）（{bg}）")
-    ok(bool(lay) and lay["close"] == [12, 69, 38, 38] and lay["closeOnTop"] and lay["chat"],
-       f"左上角的叉在状态栏底下（{lay and lay['close']}），压在框上面点得着；底下那层淡出照旧退着（data-kfs-chat 还挂着）")
+    # 左上角是南衙里统一的那个返回（12 月 1 日起，见 src/ui/BackBtn.jsx）：左 10、状态栏底下 8、40×40
+    ok(bool(lay) and lay["close"] == [10, 67, 40, 40] and lay["closeOnTop"] and lay["chat"],
+       f"左上角的返回在状态栏底下（{lay and lay['close']}），压在框上面点得着；底下那层淡出照旧退着（data-kfs-chat 还挂着）")
     ins = f.evaluate(INSIDE) if f else {}
     ok(bool(ins) and ins["ready"] and ins["particles"] == 62436 and ins["accent"] == "#8fbfb4",
        f"框里那一页画出来了：62436 颗粒子，配色是青瓷（{ins.get('particles')}，{ins.get('accent')}）")

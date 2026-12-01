@@ -1,5 +1,5 @@
+import { BackBtn } from "../ui/BackBtn.jsx";
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "../ui/Icon.jsx";
 import { safeTopPx } from "../ui/parts.jsx";
 import { store } from "../store.js";
 import { newId } from "../util.js";
@@ -21,7 +21,7 @@ export const DIBAO_URL = typeof __KFS_DIBAO__ !== "undefined" ? __KFS_DIBAO__ : 
 const PIC_SIDE = 1280; // 原图压到多大
 const POS_WAIT = 1500; // 读到哪儿攒多久再写
 const WAIT_MS = 15000;
-const BG = "#e8e5e4"; // 那一页外面那张纸的颜色（static/dibao/page.html 的 --bg）
+const BG = "#dfd6c7"; // 那一页底下的桌面，纯米色（static/dibao/page.html 的 --bg；12 月 1 日晚她定的）
 const INK = "#443f62";
 const SONG = '"Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", serif';
 const NOTE = { slow: "邸报还在路上，网有点慢……", gone: "邸报这一页取不到了：把开封府从后台划掉、重新打开再试。" };
@@ -204,14 +204,7 @@ export function DibaoPage({ now, onBack }) {
       )}
       {/* 那一页起来以前（或者起不来）：左上角先摆一个回去的箭头，起来了用它自己的 */}
       {state !== "live" && (
-        <button
-          onClick={() => latest.current.onBack()}
-          aria-label="回去"
-          className="kfs-dibao-back kfs-tap absolute"
-          style={{ top: "calc(env(safe-area-inset-top) + 10px)", left: "calc(env(safe-area-inset-left) + 10px)", width: 40, height: 40, display: "grid", placeItems: "center", color: INK, background: "none", border: 0 }}
-        >
-          <Icon name="chevL" size={20} />
-        </button>
+        <BackBtn onClick={() => latest.current.onBack()} color={INK} className="kfs-dibao-back" />
       )}
     </div>
   );

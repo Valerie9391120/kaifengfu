@@ -1,5 +1,5 @@
+import { BackBtn } from "../ui/BackBtn.jsx";
 import { useEffect, useRef } from "react";
-import { Icon } from "../ui/Icon.jsx";
 import { safeTopPx } from "../ui/parts.jsx";
 
 /* global __KFS_LOTUS__ */
@@ -30,22 +30,6 @@ function px(css) {
   }
 }
 
-// 叉的样子照那一页自己的圆按钮（.round）：深色半透明、发丝边，在花旁边不扎眼
-const CLOSE = {
-  position: "absolute",
-  top: "calc(env(safe-area-inset-top) + 10px)",
-  left: "calc(env(safe-area-inset-left) + 12px)",
-  width: 38,
-  height: 38,
-  borderRadius: 999,
-  border: "1px solid rgba(190,210,240,0.16)",
-  background: "rgba(8,13,24,0.5)",
-  color: "rgba(226,235,248,0.88)",
-  WebkitBackdropFilter: "blur(10px)",
-  backdropFilter: "blur(10px)",
-  display: "grid",
-  placeItems: "center",
-};
 
 export function LotusPage({ theme, onClose }) {
   const frame = useRef(null);
@@ -90,9 +74,7 @@ export function LotusPage({ theme, onClose }) {
         onLoad={push}
         style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", border: 0, display: "block", background: "#000" }}
       />
-      <button onClick={onClose} aria-label="关闭" className="kfs-lotus-close kfs-tap" style={CLOSE}>
-        <Icon name="x" size={18} />
-      </button>
+      <BackBtn onClick={onClose} dark className="kfs-lotus-close" />
     </div>
   );
 }

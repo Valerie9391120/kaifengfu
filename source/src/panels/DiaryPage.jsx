@@ -1,3 +1,4 @@
+import { BackBtn } from "../ui/BackBtn.jsx";
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { pad, WEEK, START, dayNumber } from "../days.js";
 import { dayKeyOf, ymKeyOf, parseDayKey, MOODS, moodOf, heatLevel, monthCells } from "../diary.js";
@@ -669,17 +670,8 @@ export function DiaryPage({ now, onBack, loadMonth, saveEntry, loadDays, writeHi
         </section>
       </div>
 
-      {/* 左上角很淡的一个返回（照藏音匣、图画院那个：没有底、没有字） */}
-      <button
-        onClick={onBack}
-        aria-label="返回"
-        className="kfs-tap"
-        style={{ position: "absolute", zIndex: 30, left: "max(10px, env(safe-area-inset-left, 0px))", top: "calc(8px + env(safe-area-inset-top))", width: 40, height: 40, display: "grid", placeItems: "center", opacity: 0.42, background: "none", border: 0, padding: 0, color: T.ink }}
-      >
-        <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
-          <path d="M11.5 3.5 L6 9 L11.5 14.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
+      {/* 左上角很淡的一个返回（南衙里统一的那一个，见 ui/BackBtn.jsx） */}
+      <BackBtn onClick={onBack} color={T.ink} />
 
       {jzOpen && jz ? (
         <TongyeFrame

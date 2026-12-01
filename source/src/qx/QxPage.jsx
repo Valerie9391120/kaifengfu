@@ -1,5 +1,5 @@
+import { BackBtn } from "../ui/BackBtn.jsx";
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "../ui/Icon.jsx";
 import { safeTopPx } from "../ui/parts.jsx";
 import { HIS_NAME } from "../names.js";
 import { newId } from "../util.js";
@@ -209,9 +209,7 @@ export function QxPage({ pool, onPool, sendLot, canSend = true, onClose }) {
           {NOTE[state]}
         </div>
       )}
-      <button onClick={onClose} aria-label="关闭" className="kfs-qx-close kfs-tap" style={{ ...ROUND, left: "calc(env(safe-area-inset-left) + 12px)", width: 38 }}>
-        <Icon name="x" size={18} />
-      </button>
+      <BackBtn onClick={onClose} dark className="kfs-qx-close" />
       <button
         onClick={() => setSheet(true)}
         className="kfs-qx-pool kfs-tap"

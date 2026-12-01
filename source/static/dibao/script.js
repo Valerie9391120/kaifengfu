@@ -99,7 +99,7 @@ const TEX = {
   paper: paperTile(240, { seed: 23, blobs: 40, blobA: 0.009, fibers: 260, fiberLen: 22, fiberA: 0.07, fiberRGB: "128,108,86", lightFrac: 0.4, grain: 0.06, grainA: 26 }),
   slip: paperTile(200, { seed: 37, blobs: 12, blobA: 0.006, fibers: 120, fiberLen: 14, fiberA: 0.05, fiberRGB: "120,110,96", lightFrac: 0.5, grain: 0.04, grainA: 18 }),
 };
-stage.style.backgroundImage = TEX.bg;
+// 背景：一块纯米色（12 月 1 日她定的：拟物的一页，重点在札子的纸上，背景越素越好）
 
 // ===== 字 =====
 function glyphSVG(chars, size, gap) {
@@ -281,16 +281,24 @@ function slipInto(el, w, h) {
   slip.querySelector("svg").style.top = Math.round(sh * 0.13) + "px";
 }
 
-function deckle(w, h, seed) {
-  // 纸边：不完全齐，但不破
+function deckle(w, h, seed, R = 0) {
+  // 纸边：不完全齐，但不破。R：四个角磨圆多少（12 月 1 日她说封面是很锋利的直角，真的本子角是圆钝一点的；里面的折页不磨，折痕那一边是连着的）
   const r = rnd(seed), pts = [], A = 0.5;
-  const side = (n, fn) => { for (let i = 0; i < n; i++) pts.push(fn(i / n, (r() - 0.5) * 2 * A + Math.sin(i * 0.9 + seed) * A * 0.35)); };
-  side(26, (t, j) => `${(t * w).toFixed(1)}px ${(j + A * 0.6).toFixed(1)}px`);
-  side(48, (t, j) => `${(w + j - A * 0.6).toFixed(1)}px ${(t * h).toFixed(1)}px`);
-  side(26, (t, j) => `${((1 - t) * w).toFixed(1)}px ${(h + j - A * 0.6).toFixed(1)}px`);
-  side(48, (t, j) => `${(j + A * 0.6).toFixed(1)}px ${((1 - t) * h).toFixed(1)}px`);
+  const jit = (i) => (r() - 0.5) * 2 * A + Math.sin(i * 0.9 + seed) * A * 0.35;
+  const P = (x, y) => pts.push(`${x.toFixed(1)}px ${y.toFixed(1)}px`);
+  const arc = (cx, cy, a0) => { for (let k = 1; k < 7; k++) { const a = (a0 + (k / 7) * 90) * Math.PI / 180; P(cx + Math.cos(a) * R, cy + Math.sin(a) * R); } };
+  const side = (n, x0, y0, x1, y1, nx, ny) => { for (let i = 0; i <= n; i++) { const t = i / n, j = jit(i) - A * 0.6; P(x0 + (x1 - x0) * t + nx * j, y0 + (y1 - y0) * t + ny * j); } };
+  side(26, R, 0, w - R, 0, 0, -1);
+  if (R) arc(w - R, R, -90);
+  side(48, w, R, w, h - R, 1, 0);
+  if (R) arc(w - R, h - R, 0);
+  side(26, w - R, h, R, h, 0, 1);
+  if (R) arc(R, h - R, 90);
+  side(48, 0, h - R, 0, R, -1, 0);
+  if (R) arc(R, R, 180);
   return `polygon(${pts.join(",")})`;
 }
+const cornerR = () => Math.max(3, W * 0.017); // 角磨圆多少（翻开读的那个大小上约六个像素；合着缩小了约四个）
 
 const S = "var(--shade)";
 function setEdgeStyles() {
@@ -428,6 +436,7 @@ function render() {
   // 后面露着的另外两册：合着的时候看得见，一翻开就淡掉
   const closed = 1 - clamp(P * 2.2, 0, 1);
   for (const pk of peekEls) { pk.style.opacity = closed.toFixed(3); pk.style.pointerEvents = closed > 0.5 ? "auto" : "none"; }
+  $("thick").style.opacity = closed.toFixed(3);
   syncBar();
 }
 
@@ -773,6 +782,7 @@ function landed() {
 // ---- 把眼下这一册搭出来：封面、图那一折（有图才有）、一折一折的字、出处那一折 ----
 let firstText = 1;
 function loadBook() {
+  if ($("thick")) setTimeout(buildThick, 0);
   const b = book(), it = b.item, tone = TONES[b.tone];
   document.documentElement.style.setProperty("--cover", tone.cover);
   document.documentElement.style.setProperty("--leaf", tone.leaf);
@@ -791,10 +801,10 @@ function loadBook() {
     const rr = rnd(100 + i);
     p.style.backgroundPosition = `${Math.round(rr() * 240)}px ${Math.round(rr() * 240)}px`;
     p.style.width = W + "px"; p.style.height = H + "px";
-    p.style.clipPath = deckle(W, H, 300 + i);
+    p.style.clipPath = deckle(W, H, 300 + i, i === 0 ? cornerR() : 0);
     if (kd.k === "cover") {
       p.setAttribute("role", "button"); p.setAttribute("aria-label", "打开这一册：" + it.title);
-      p.innerHTML = `<div class="slip"><div class="r1"></div><div class="r2"></div></div>`;
+      p.innerHTML = `<div class="slip"><div class="r1"></div><div class="r2"></div></div><div class="rim"></div>`;
       slipInto(p, W, H);
     } else if (kd.k === "plate") {
       // 头一折：图尽量大（撑满这一折的宽，只留窄窄一圈边；竖图撑到七成多高），紧跟着底下一行字：有图注写图注，没有写标题
@@ -835,23 +845,44 @@ function fillColophon() {
 }
 
 // ---- 后面露着的另外两册 ----
+// 合着的一册底下那几层：封面右下错开一点点露出来的纸边，一层比一层暗一点，看得出这一册有厚度
+const PLY_N = 4;
+function plies(seed, leaf) {
+  let s = "";
+  for (let i = PLY_N; i >= 1; i--) {
+    const dx = (0.9 * i).toFixed(2), dy = (1.25 * i).toFixed(2);
+    s += `<div class="ply2" style="width:${W}px;height:${H}px;transform:translate(${dx}px,${dy}px);background-color:${leaf};filter:brightness(${(1 - 0.028 * i).toFixed(3)});clip-path:${deckle(W, H, seed + i * 7, cornerR())}"></div>`;
+  }
+  return s;
+}
+function buildThick() {
+  const b = book(), t = TONES[b.tone] || TONES[0];
+  $("thick").innerHTML = plies(900, t.leaf);
+}
 function buildPeeks() {
   peeksEl.innerHTML = ""; peekEls = [];
+  buildThick();
   const rest = guest ? today.map((_, i) => i) : order.slice(1);
   // 从远到近画：越靠后的那一册露得越多、越往左上
   rest.slice(0, 2).reverse().forEach((bi, n, arr) => {
     const depth = arr.length - n; // 2 是最后面那一册，1 是紧挨着的
+    // 一册：底下几层纸边，上面封面（封面自己带毛边、圆角；影子是 #peeks 上的 drop-shadow 给的，clip-path 会把 box-shadow 剪掉）
+    const g = document.createElement("div");
+    g.className = "pk";
+    g.style.transform = `translate(${-Math.round(W * PEEK_DX) * depth}px, ${-Math.round(H * PEEK_DY) * depth}px) rotate(${-PEEK_R * depth}deg)`;
+    const tone = TONES[today[bi].tone];
+    g.innerHTML = plies(600 + bi * 31, tone.leaf);
     const d = document.createElement("div");
     d.className = "peek";
     d.style.width = W + "px"; d.style.height = H + "px";
-    d.style.backgroundColor = TONES[today[bi].tone].cover; d.style.backgroundImage = TEX.paper;
-    d.style.clipPath = deckle(W, H, 500 + bi);
-    d.style.transform = `translate(${-Math.round(W * PEEK_DX) * depth}px, ${-Math.round(H * PEEK_DY) * depth}px) rotate(${-PEEK_R * depth}deg)`;
+    d.style.backgroundColor = tone.cover; d.style.backgroundImage = TEX.paper;
+    d.style.clipPath = deckle(W, H, 500 + bi, cornerR());
     d.setAttribute("role", "button"); d.setAttribute("aria-label", "换这一册：" + today[bi].item.title);
-    d.innerHTML = `<div class="slip"><div class="r1"></div><div class="r2"></div></div>`;
+    d.innerHTML = `<div class="slip"><div class="r1"></div><div class="r2"></div></div><div class="rim"></div>`;
     slipInto(d, W, H);
     d.addEventListener("click", () => bringFront(bi));
-    peeksEl.appendChild(d); peekEls.push(d);
+    g.appendChild(d);
+    peeksEl.appendChild(g); peekEls.push(g);
   });
 }
 function bringFront(bi) {
@@ -861,7 +892,7 @@ function bringFront(bi) {
   order = [bi].concat(order.filter((x) => x !== bi && x !== top), top === bi ? [] : [top]);
   loadBook(); buildPeeks(); pos = 0; Object.assign(glPose, home(0)); render();
   // 换上来的那一册轻轻落一下
-  for (const el of [panelsEl, $("shadow")]) el.animate([{ transform: `translate(${-Math.round(W * 0.05)}px,${-Math.round(H * 0.015)}px)` }, { transform: "translate(0,0)" }], { duration: 300, easing: "cubic-bezier(.22,.61,.36,1)" });
+  for (const el of [panelsEl, $("shadow"), $("thick")]) el.animate([{ transform: `translate(${-Math.round(W * 0.05)}px,${-Math.round(H * 0.015)}px)` }, { transform: "translate(0,0)" }], { duration: 300, easing: "cubic-bezier(.22,.61,.36,1)" });
 }
 function geomChanged() {
   for (const b of today.concat(keptOnly)) b.pages = {};
@@ -954,7 +985,7 @@ zoom.addEventListener("click", () => zoom.classList.remove("on"));
 const fav = $("fav"), favlist = $("favlist");
 function openFav() {
   const all = today.concat(keptOnly).filter((b) => b.item.keep);
-  fav.style.backgroundImage = TEX.bg;
+
   favlist.innerHTML = all.length ? "" : `<div class="empty">还没有收着的</div>`;
   all.sort((a, b) => (a.item.day < b.item.day ? 1 : -1)).forEach((b) => {
     const it = b.item, r = document.createElement("div");

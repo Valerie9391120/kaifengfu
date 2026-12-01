@@ -285,7 +285,7 @@ def run(browser):
         ok(len(got) == 1 and lay["sandbox"] == "allow-scripts" and lay["named"], f"那一页这时候才下载；框是隔开的，名字里带着暗号（{len(got)}，{lay['sandbox']}）")
         if not fr:
             shot(pg, "desk_fail"); ctx.close(); return
-        ok(poll(lambda: not pg.evaluate(LAYER)["close"], 10), "画好以后，开封府这头的叉收起来（左上角是那一页自己的“回开封府”）")
+        ok(poll(lambda: not pg.evaluate(LAYER)["close"], 10), "画好以后，开封府这头的返回收起来（左上角是那一页自己的“回开封府”，样子一样）")
         reach = fr.evaluate("(() => { try { return String(!!window.parent.document.body); } catch (e) { return 'blocked'; } })()")
         ok(reach == "blocked" and fr.evaluate("window.name") == "", f"那一页够不着开封府这一页（来路是 null）；暗号它读完就清掉了（{reach}）")
         safe = fr.evaluate("(() => { const st = document.getElementById('stage').getBoundingClientRect(), bk = document.getElementById('back').getBoundingClientRect(), cs = getComputedStyle(document.documentElement);"
@@ -293,8 +293,8 @@ def run(browser):
         ok(safe[0] == "59px" and safe[1] == "34px" and safe[2] == 0 and safe[3] == safe[5] and safe[4] >= 59,
            f"刘海、底下那一条照手机量的递进去（框里的 env() 是 0）：画面铺满整屏，左上角那颗让开刘海（{safe}）")
         gone = fr.evaluate("['pill', 'hint', 'tag'].map((id) => { const e = document.getElementById(id); return !e || getComputedStyle(e).display === 'none'; })"
-                           ".concat([getComputedStyle(document.getElementById('back'), '::before').display === 'none'])")
-        ok(gone == [True, True, True, True], f"顶上没有“案上”、底下没有那两行提示、点了东西不冒名字；返回后头没有那一团暗（{gone}）")
+                           ".concat([getComputedStyle(document.getElementById('back'), '::before').content === 'none'])")
+        ok(gone == [True, True, True, True], f"顶上没有“案上”、底下没有那两行提示、点了东西不冒名字；返回后头没有原来那一大团暗（12 月 1 日起是南衙统一的那颗，只垫一圈很淡的暗光）（{gone}）")
         fonts = fr.evaluate("[...document.querySelectorAll('link[rel=stylesheet]')].map((l) => l.getAttribute('href'))")
         ok(any(re.match(r"\./wenkai-[0-9a-f]{10}\.css$", f) for f in fonts) and any(re.match(r"\./jinhui-[0-9a-f]{10}\.css$", f) for f in fonts), f"字：霞鹜文楷切好的那一份、藏音匣的刻本体（{fonts}）")
         csp = fr.evaluate("document.querySelector('meta[http-equiv=Content-Security-Policy]').content")

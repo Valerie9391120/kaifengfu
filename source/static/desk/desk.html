@@ -45,11 +45,10 @@
   #tag { position: absolute; left: 0; top: 0; margin: 0; transform: translate(-50%, -50%); color: var(--paper); white-space: nowrap; pointer-events: none; font-size: 16px; letter-spacing: .4em; padding-left: .4em;
     text-shadow: 0 0 2px rgba(10, 7, 5, .95), 0 0 7px rgba(10, 7, 5, .8), 0 0 16px rgba(10, 7, 5, .6), 0 0 26px rgba(255, 236, 200, .16); opacity: 0; transition: opacity .14s ease; }
   #tag.on { opacity: .97; }
-  #back { position: absolute; left: 8px; top: 8px; z-index: 2; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--paper); display: flex; align-items: center; justify-content: center; cursor: pointer; }
-  
-  #back::before { content: ""; position: absolute; left: -16px; top: -16px; right: -16px; bottom: -16px; z-index: -1; border-radius: 50%; pointer-events: none;
-    background: radial-gradient(closest-side, rgba(12, 8, 6, .74) 0%, rgba(12, 8, 6, .56) 42%, rgba(12, 8, 6, .22) 75%, rgba(12, 8, 6, 0) 100%); }
-  #back svg { width: 22px; height: 22px; filter: drop-shadow(0 0 1px rgba(12, 8, 6, .95)) drop-shadow(0 1px 2px rgba(12, 8, 6, .9)) drop-shadow(0 0 7px rgba(12, 8, 6, .75)); }
+  /* 返回：南衙里统一的那一个（卿卿 12 月 1 日定的，见 src/ui/BackBtn.jsx 深色那一款）：浅色细“<”，底下垫一圈很淡的暗光 */
+  #back { position: absolute; left: 10px; top: 8px; z-index: 2; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; color: rgba(247, 240, 228, .96); opacity: .82; display: grid; place-items: center; cursor: pointer;
+    background: radial-gradient(closest-side, rgba(12, 8, 6, .46) 0%, rgba(12, 8, 6, .3) 50%, rgba(12, 8, 6, 0) 100%); }
+  #back svg { width: 18px; height: 18px; filter: drop-shadow(0 0 1px rgba(12, 8, 6, .85)) drop-shadow(0 1px 3px rgba(12, 8, 6, .55)); }
   #wind { position: absolute; right: 8px; top: 10px; min-height: 44px; padding: 0 10px 0 12px; border: 0; border-radius: 4px; background: transparent; color: var(--paper); font: inherit; font-size: 15px; letter-spacing: .2em; cursor: pointer; opacity: 0; transition: opacity .5s ease; }
   #stage.ready #wind { opacity: .94; }
   #wind:focus-visible, #back:focus-visible { outline: 2px solid var(--wall); outline-offset: -2px; }
@@ -87,7 +86,7 @@
     <div id="dusk" aria-hidden="true"></div>
     <p id="msg">正在摆场景…</p>
     <p id="pill" aria-live="polite"></p>
-    <button id="back" type="button" hidden aria-label="退回上一个机位"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+    <button id="back" type="button" hidden aria-label="退回上一个机位"><svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 3.5 L6 9 L11.5 14.5"></path></svg></button>
     <button id="wind" type="button">风 · 中</button>
     <p id="hint"></p>
     <p id="tip" role="status"></p>
@@ -362,9 +361,7 @@
 <style>
   
   #stage { top: 0; bottom: 0; left: 0; right: 0; }
-  #stage #back::before { display: none; }
-  #stage #back svg { filter: drop-shadow(0 0 1px rgba(12, 8, 6, .9)) drop-shadow(0 1px 1.5px rgba(12, 8, 6, .55)); }   
-  #stage #back { left: calc(var(--safe-left, env(safe-area-inset-left, 0px)) + 8px); top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px); }
+  #stage #back { left: max(10px, var(--safe-left, env(safe-area-inset-left, 0px))); top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px); }
   #stage #wind { right: calc(var(--safe-right, env(safe-area-inset-right, 0px)) + 8px); top: calc(var(--safe-top, env(safe-area-inset-top, 0px)) + 8px); }
   #stage #pill, #stage #hint, #stage #tag { display: none !important; }
   #stage #tip { bottom: calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 74px); }

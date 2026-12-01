@@ -1,6 +1,6 @@
+import { BackBtn } from "../ui/BackBtn.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hangWenkai } from "../ui/wenkai.js";
-import { Icon } from "../ui/Icon.jsx";
 import { safeTopPx } from "../ui/parts.jsx";
 import { newId } from "../util.js";
 import { loadS2T } from "../cangyin/CangyinPage.jsx";
@@ -96,20 +96,6 @@ function docSub(e, docs) {
   return `${DOC_FMT[e.fmt] || "文档"}，${fmtChars(e.chars || 0)}` + (e.cut ? "，没写完" : "");
 }
 
-// 叉的样子（那一页画出来以前、画不出来的时候才摆；画好了左上角是那一页自己的“回开封府”）
-const ROUND = {
-  position: "absolute",
-  top: "calc(env(safe-area-inset-top) + 10px)",
-  left: "calc(env(safe-area-inset-left) + 12px)",
-  width: 38,
-  height: 38,
-  borderRadius: 999,
-  border: "1px solid rgba(239,230,214,0.2)",
-  background: "rgba(14,9,7,0.5)",
-  color: "rgba(239,230,214,0.9)",
-  display: "grid",
-  placeItems: "center",
-};
 const KAI = '"Kaiti SC", "STKaiti", "KaiTi", "Songti SC", "Noto Serif SC", serif';
 
 // msgs：狐宇宙那段对话；read：收起来的那几轮（Set）；garden、dressing：园子、妆台的存档（家里的闹钟写的，只读）；
@@ -521,9 +507,7 @@ export function DeskPage({ msgs, read, garden, dressing, closet = null, hidden =
         </div>
       )}
       {state !== "live" && (
-        <button onClick={onClose} aria-label="关闭" className="kfs-desk-close kfs-tap" style={ROUND}>
-          <Icon name="x" size={18} />
-        </button>
+        <BackBtn onClick={onClose} dark className="kfs-desk-close" />
       )}
       {sheet === "pool" && luofu && (
         <LuofuPoolSheet look="room" pool={luofu.pool} taken={luofu.state.seen.concat(luofu.state.gallery.map((e) => e.id))} onPool={luofu.onPool} onClose={() => setSheet(null)} />

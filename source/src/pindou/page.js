@@ -28,6 +28,8 @@ const TEMPLATES = [
 
 const ICON = {
   x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  // 左上角的返回：南衙里统一的那一个（见 ui/BackBtn.jsx）
+  back: '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M11.5 3.5 L6 9 L11.5 14.5"/></svg>',
   eraser: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>',
   fill: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg>',
   picker: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>',
@@ -40,7 +42,7 @@ const TEMPLATE = `
 <div class="pd-scroll">
 <div class="pd-app">
   <header class="pd-top">
-    <button type="button" class="pd-close" aria-label="关上拼豆作">${ICON.x}</button>
+    <button type="button" class="pd-close" aria-label="返回">${ICON.back}</button>
     <div class="pd-title"><h1>拼豆作</h1><span class="pd-seal" aria-hidden="true">炅</span></div>
   </header>
   <main class="pd-layout">
