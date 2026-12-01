@@ -507,11 +507,24 @@ export function nextUser(titleZh, k, total, part) {
 }
 const noThought = (text) => String(text || "").replace(/\r/g, "").replace(/<心声>[\s\S]*?<\/心声>/g, "").trim();
 // 认头一段回的：{ title, pic, body } 或者 { skip: 为什么 }；认不出的回 null
+const TITLE_WRAP = { "《": "》", "「": "」", "『": "』", "“": "”", '"': '"' };
+function unwrapTitle(t) {
+  for (let n = 0; n < 3; n++) {
+    const a = t[0], b = TITLE_WRAP[a];
+    if (!b || t.length < 2 || t[t.length - 1] !== b) break;
+    const inner = t.slice(1, -1);
+    // 里头还有同样的开引号、收引号没配上的，说明外头那一对不是包着整个题目的
+    if (inner.split(a).length !== inner.split(b).length && a !== b) break;
+    t = inner.trim();
+  }
+  return t;
+}
 export function parseHead(text) {
   const t = noThought(text);
   const at = /(?:^|\n)[ \t>*-]*\**译文\**\s*[：:][ \t]*\n?/.exec(t);
   const head = at ? t.slice(0, at.index) : t;
-  const title = clip((/(?:^|\n)[ \t>*-]*\**标题\**\s*[：:](.*)/.exec(head) || ["", ""])[1].replace(/\*+/g, "").trim().replace(/^[「『“"《]+|[」』”"》]+$/g, ""), TITLE_MAX);
+  // 题目外头包着一对书名号、引号才剥掉；只是末尾有个收引号的（重新定义“diva”）不动
+  const title = clip(unwrapTitle((/(?:^|\n)[ \t>*-]*\**标题\**\s*[：:](.*)/.exec(head) || ["", ""])[1].replace(/\*+/g, "").trim()), TITLE_MAX);
   const body = at ? tidyBody(t.slice(at.index + at[0].length)) : "";
   if (title && body) {
     const pic = /(?:^|\n)[ \t>*-]*\**配图\**\s*[：:]\s*要/.test(head);

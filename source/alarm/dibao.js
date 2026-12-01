@@ -282,7 +282,7 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
           if (orig) await store.set(origKey(id), orig);
           await store.set(itemKey(id), packItem(item));
         }
-        items.push({ ...item, body: text });
+        items.push({ ...item, body: text, origN: orig ? Array.from(orig).length : 0 });
         note(`捞到一份《${item.title}》，译了 ${n} 个字${parts.length > 1 ? `（分 ${bodies.length} 段${cut ? "，没译完" : ""}）` : ""}${withPic ? "，有图" : `，没配图：${picWhy}`}`);
         done = true;
       }
@@ -327,7 +327,7 @@ export function dibaoReport(r) {
   // 印给她看的只有开头一小段（看看译得怎么样）；整篇存在存档里，等界面接上了在邸报里读
   for (const it of r.items) {
     const head = Array.from(it.body || it.gist || "");
-    lines.push("", `【${it.cat}】${it.title}`, `  ${it.site}（${it.org}）${it.by ? `　作者：${it.by}` : ""}`, `  ${it.url}`, `  一共 ${it.n || head.length} 个字${it.cut ? "（原文太长或者后面没译成，只译了前面）" : ""}，${it.pic ? `配了图${it.cap ? `（图注：${it.cap}）` : ""}` : "没配图"}。开头：`, "  " + head.slice(0, 280).join("").replace(/\n+/g, "\n  ") + (head.length > 280 ? "……" : ""));
+    lines.push("", `【${it.cat}】${it.title}`, `  ${it.site}（${it.org}）${it.by ? `　作者：${it.by}` : ""}`, `  ${it.url}`, `  一共 ${it.n || head.length} 个字${it.cut ? "（原文太长或者后面没译成，只译了前面）" : ""}，${it.pic ? `配了图${it.cap ? `（图注：${it.cap}）` : ""}` : "没配图"}${it.lang === "zh" ? "，原文就是中文" : it.origN ? `，原文留了 ${it.origN} 个字` : "，原文没留下"}。开头：`, "  " + head.slice(0, 280).join("").replace(/\n+/g, "\n  ") + (head.length > 280 ? "……" : ""));
   }
   if (r.err) lines.push("", "问小模型的那一头不通：" + r.err);
   return lines.join("\n");

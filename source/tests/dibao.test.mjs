@@ -112,6 +112,8 @@ const h1 = parseHead(`标题：巴特勒医生和哲人石\n配图：要\n译文
 ok(h1.title === "巴特勒医生和哲人石" && h1.pic === true && h1.body === BODY && h1.body.split("\n\n").length === 4, "头一段回的：标题、配图、“译文：”后面一直到完都是正文，分段留着");
 ok(parseHead(`好的。\n**标题**：《巴特勒医生和哲人石》\n- 配图: 不要（是网站的标志）\n**译文**:\n${BODY}`).pic === false && parseHead(`好的。\n**标题**：《巴特勒医生和哲人石》\n**译文**:\n${BODY}`).title === "巴特勒医生和哲人石" && parseHead(`标题：题\n译文：${gist}`).body === gist,
   "加了粗、套了书名号、半角冒号都认；没写配图的不配；“译文：”后面不换行直接写的也认");
+ok(parseHead(`标题：重新定义“diva”\n译文：\n${BODY}`).title === "重新定义“diva”" && parseHead(`标题：“diva”是谁\n译文：\n${BODY}`).title === "“diva”是谁" && parseHead(`标题：《“diva”的来历》\n译文：\n${BODY}`).title === "“diva”的来历" && parseHead(`标题：“重新定义”\n译文：\n${BODY}`).title === "重新定义",
+  "题目末尾、开头的引号是题目自己的不剥；外头包着一整对的才剥");
 ok(eq(parseHead("不要：这是栏目页，只有一堆链接"), { skip: "这是栏目页，只有一堆链接" }) && parseHead("不要：").skip === "不是文章" && parseHead("这个网页挺有意思的") === null && parseHead("标题：只有题目没有译文") === null && parseHead("") === null, "不是文章的那一行；没照格式写的、有标题没译文的不算");
 ok(parseHead(`标题：正文里也有“不要：”这种字\n配图：要\n译文：\n他说：\n不要：别去。\n${gist}`).body.includes("不要：别去。") && Array.from(parseHead(`标题：${"长".repeat(80)}\n译文：\n${gist}`).title).length === 40, "正文里碰巧有“不要：”的不当成不要；标题最多四十个字");
 ok(parseHead(`<心声>我想想</心声>\n标题：巴特勒医生和哲人石\n配图：要\n译文：\n${gist}`).title === "巴特勒医生和哲人石" && parseNext(`<心声>接着</心声>\n译文：\n${gist}\n\n\n\n${gist}  `) === gist + "\n\n" + gist && parseNext("") === "", "前面带着心声的也认；后面几段回的就是译文（又写了“译文：”那一行的去掉，空行收成一行）");
@@ -180,7 +182,7 @@ const NOW = at(2026, 12, 1, 8, 3);
   ok(langOf("The ring of an alchemist was made in 1652.") === "latin" && langOf("葛饰北斋出生于两国，这是当时整个江户最为密集的地区。") === "zh" && langOf("河童は川に住む妖怪で、" + "きゅうりを好むと言われている。".repeat(4)) === "ja" && langOf("") === "latin" && langOf("Il Museo Egizio di Torino è il più antico museo") === "latin", "原文是哪种字：西文、中文、日文");
   ok(b.bodies.every((x) => x.model === SMALL_MODEL && !x.tools && !x.mcp_servers && x.max_tokens === 8000 && x.messages.length === 1) && b.bodies[1].messages[0].content[1].type === "image" && b.bodies[0].messages[0].content.length === 1, "问小模型：用的是小模型，一样工具都不带；写的那一回带着题图");
   ok(ix.seen.length === 3 && ix.seen.every((s) => s.d === day && s.s.endsWith(".example.org/")) && Math.abs(r.cost - 6 * (4000 * 0.1 + 200 * 0.5) / 1e6) < 1e-12 && SMALL_MODEL === "claude-haiku-5-5" && JSON.parse(store.m.get("kfs2:usage:2026-12")).cost === r.cost, `去过的记下了；花的钱记进这个月的账（$${r.cost}）`);
-  ok(logs.some((l) => l.includes("捞回 3 份")) && dibaoReport(r).includes("捞回 3 份") && dibaoReport(r).includes("配了图。开头：") && dibaoReport(r).includes("https://") && dibaoReport(r).includes(`一共 ${Array.from(BODY).length} 个字`) && dibaoReport(r).length < 3 * 900 + 600 && !logs.some((l) => l.includes("巴特勒")),
+  ok(logs.some((l) => l.includes("捞回 3 份")) && dibaoReport(r).includes("捞回 3 份") && /配了图，原文留了 \d+ 个字。开头：/.test(dibaoReport(r)) && dibaoReport(r).includes("https://") && dibaoReport(r).includes(`一共 ${Array.from(BODY).length} 个字`) && dibaoReport(r).length < 3 * 900 + 600 && !logs.some((l) => l.includes("巴特勒")),
   "印给她看的那一段：捞回几份、每份多少字、只印开头一小段；日志里不记文章的字");
   // 今天再到点：不出了
   const again = await runDibao({ store, cloud: b.cloud, settings: {}, now: NOW + 3600000, log: () => {}, get: w.get, road: road5 });
