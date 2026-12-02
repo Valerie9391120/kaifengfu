@@ -157,6 +157,7 @@ function avatarNote(av, lead, defaultText, unknownText, memeLookup, thumbLookup,
 
 // ctx：{ recaps, tier, drawLookup, picLookup }。picLookup(id)：他头像册里那一张的图（见 ../hisBook.js；不给就当取不到）。recaps 是这段对话抄过的提要（没有就不带）；tier 是“他记多长”那一档眼下的几个数（见 ../recap.js 的 tierOf）；
 // drawLookup(key)：他画的那一张眼下什么样（{ img（画好的图）, why（没画成的缘故） }，见 ../draw.js），不给就不提他画的画
+// dibaoPic(id)：邸报那一份的配图（data URL，见 ../dibao.js 的 picKey；过了三天没收藏的清掉了就是 null），不给就当取不到
 // 回 { messages, tail }：messages 是寄的那一整段；tail 是要附在最后一句话后面的几块字（在别的对话里又换过头像的那句提示），
 // 多半是空的。它不直接接在 messages 里：得放在缓存记号后面（见 system.js 的 withNowNote），
 // 不然这一回记号落在它上头，下一回它又挪到新的最后一句后面去了，上一回写下的缓存就再也对不上
@@ -272,7 +273,9 @@ export function buildMessages(msgs, avatars, memeLookup, imgLookup = () => null,
     }
     // 江湖棋局里下过棋的那一步（见 game/jianghu.js）：他的字后面跟着他调的那几样（tool_use），
     // 紧跟着的下一句最前面是引擎回的结果（tool_result）。只调了东西、一个字没说的那一步，不补“……”
-    const steps = m.calls && m.calls.length ? apiBlocks(m) : null;
+    // 翻邸报读第 1 回附的配图（见 ../dibaoTools.js）：同他画的画，最近那几十条里的才带图，再早的说一句没带上
+    const picOf = (c) => (ctx.dibaoPic && at >= rowFloor(msgs.length) ? dataUrlBlock(ctx.dibaoPic(c.pic)) : null);
+    const steps = m.calls && m.calls.length ? apiBlocks(m, picOf) : null;
     // 他发过的表情包写成 [MEME:名字]（他眼前的单子只有名字；原来那批记的是文件名，她添的记的是编号，见 ../memeBook.js）
     const said = m.raw && m.raw.trim() ? memeMarks(m.raw.trim(), memeLookup) : "";
     const content = said || !steps ? [{ type: "text", text: said || "……" }] : [];

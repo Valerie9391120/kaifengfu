@@ -89,7 +89,7 @@ import { CangyinPage, TRAD_KEY } from "./cangyin/CangyinPage.jsx";
 import { TH_KEY, TH_IMG, THUMB_SIDE, packEntry as packTh, packGone, readEntry as readTh, listEntries as listTh, drawsOf, toCollect, thSub, blanksOf, withBlanks } from "./tuhua.js";
 import { TuhuaPage } from "./panels/TuhuaPage.jsx";
 import { DibaoPage, listDibao } from "./panels/DibaoPage.jsx";
-import { dibaoSub, dayOf as dibaoDay } from "./dibao.js";
+import { dibaoSub, dayOf as dibaoDay, picKey as dibaoPicKey } from "./dibao.js";
 import { CallPage } from "./call/CallPage.jsx";
 import { FOX_CHAT, FOX_TITLE, FOX_STATE, FOX_DOORS, FOX_TASK, isFoxChat, wakeOn, readFoxState, foxSub, taskNote } from "./fox.js";
 import { FoxSection } from "./panels/FoxSection.jsx";
@@ -2385,7 +2385,9 @@ export default function App({ account = {} }) {
       const ds = drawsRef.current[key];
       return { img: imgsRef.current[drawImgOf(key)] || null, why: ds && ds.s === "fail" ? ds.why || "没画成" : "", none: !!(ds && ds.s === "none") };
     };
-    const { messages: apiMessages, tail } = buildMessages(msgs, avatarsRef.current, memeLookup, imgLookup, thumbLookup, docLookup, { recaps: recapList, tier: recallTier(staticText), drawLookup, picLookup: hisPic });
+    // 他翻邸报读第 1 回附的配图（见 dibaoTools.js）
+    const dibaoPic = (id) => store.peek(dibaoPicKey(id)) || null;
+    const { messages: apiMessages, tail } = buildMessages(msgs, avatarsRef.current, memeLookup, imgLookup, thumbLookup, docLookup, { recaps: recapList, tier: recallTier(staticText), drawLookup, picLookup: hisPic, dibaoPic });
 
     // 依次尝试：带缓存 → 不带缓存 → 不带MCP，哪种通了用哪种
     const withMcp = mcps.length > 0;

@@ -25,7 +25,7 @@ import { MEME_DATA, RAW_BASE, newMemesFrom, parseReadme } from "../src/memes.js"
 import { MEME_BOOK_KEY, memePicKey, isOwnMeme, readMemeBook, withExtras, lookupMeme, settleMemes } from "../src/memeBook.js";
 import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "../src/bookTools.js";
 import { DIBAO_TOOLS, DIBAO_NAMES, isDibaoCall, runDibaoCalls, cutDibao, dibaoIo, unreadDibao } from "../src/dibaoTools.js";
-import { dayOf as dibaoDay } from "../src/dibao.js";
+import { dayOf as dibaoDay, picKey as dibaoPicKey } from "../src/dibao.js";
 import { DEFAULT_MODEL, windowOf, costOf, usageKey } from "../src/models.js";
 import { RECAP_KEY, normRecaps, tierOf, roomFor } from "../src/recap.js";
 import { replyRoom, DOC_KEY } from "../src/docs.js";
@@ -182,7 +182,9 @@ async function attachmentsOf(store, msgs) {
   const imgs = {};
   const docs = {};
   const jobs = {};
+  const dpics = {}; // 他翻邸报读第 1 回附的配图（见 src/dibaoTools.js）：编号 → 图；这一回醒着新读的，读完再补进来（见下面 runDibaoCalls 那里）
   for (const m of msgs) {
+    for (const c of (m && m.calls) || []) if (c && c.pic && !(c.pic in dpics)) dpics[c.pic] = (await store.get(dibaoPicKey(c.pic))) || null;
     if (m && m.role === "her" && m.kind === "photo" && m.imgId && !(m.imgId in imgs)) imgs[m.imgId] = await store.get("kfs2:img:" + m.imgId);
     if (m && m.role === "her" && m.kind === "doc" && m.docId && !(m.docId in docs)) docs[m.docId] = await store.get(DOC_KEY + m.docId);
     // 他画的画（见 src/draw.js）：画好的图跟照片一样存着；没画成的缘故、画到一半的那一笔在 kfs2:drawjob: 里
@@ -199,7 +201,7 @@ async function attachmentsOf(store, msgs) {
     const job = jobs[key] || null;
     return { img, why: job && job.state === "failed" ? job.why : "", none: !img && !job };
   };
-  return { imgLookup: (id) => imgs[id] || null, docLookup: (id) => docs[id] || null, drawLookup };
+  return { imgLookup: (id) => imgs[id] || null, docLookup: (id) => docs[id] || null, drawLookup, dpics, dibaoPic: (id) => dpics[id] || null };
 }
 
 const mcpsOf = (st) => (st.mcps || []).filter((m) => m && m.enabled && m.url);
@@ -332,7 +334,7 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
   const tier = tierOf(st.recall, roomOf(false), roomOf(true));
   const woke = wakeNowNote(nowNote) + "\n\n" + section;
 
-  const { imgLookup, docLookup, drawLookup } = await attachmentsOf(store, msgs);
+  const { imgLookup, docLookup, drawLookup, dpics, dibaoPic } = await attachmentsOf(store, msgs);
   const slugs = {};
   mcps.forEach((m, i) => {
     slugs[mcpSlug(m.name, i)] = m.name;
@@ -340,7 +342,7 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
   // final：这是最后一步，【醒来】后面附上提醒（附在缓存记号后面，前面那些照样读缓存）
   // thought：这一回醒着前面几步里已经写过心里话（thoughtNote，醒在屋里那一回才有；同样附在缓存记号后面）
   const bodyFor = (list, at, final = false, thought = false) => {
-    const { messages, tail } = buildMessages(list, ctx.avatars, memeLookup, imgLookup, thumbLookup, docLookup, { recaps, tier, drawLookup, picLookup: hisPic });
+    const { messages, tail } = buildMessages(list, ctx.avatars, memeLookup, imgLookup, thumbLookup, docLookup, { recaps, tier, drawLookup, picLookup: hisPic, dibaoPic });
     const body = {
       model,
       max_tokens: maxTokens,
@@ -497,6 +499,7 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
       if (room) calls = await runLookCalls(calls, () => store.get(LUOFU_STATE)); // 翻梦廊：同手机那头，照这台电脑上的进度，只读
       calls = await runBookCalls(calls, async () => ({ memes: memeBook, avatars: hisBook })); // 翻表情包库、翻头像册（见 src/bookTools.js）：只读
       calls = await runDibaoCalls(calls, dibaoIo(store, dibaoDay(Date.now()), step.him.ts || Date.now())); // 翻邸报、收邸报（见 src/dibaoTools.js）：同手机那头
+      for (const c of calls) if (c.pic && !(c.pic in dpics)) dpics[c.pic] = (await store.get(dibaoPicKey(c.pic))) || null; // 读第 1 回附的配图
       for (const t of toys) calls = await t.run(calls, { at: step.him.ts });
       step.him.calls = calls;
       continue;

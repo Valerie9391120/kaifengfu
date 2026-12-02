@@ -119,7 +119,8 @@ export function thick(m) {
   const changed = (m.items || []).some((it) => it && it.type === "avatar");
   // 他画的画（见 draw.js）：最近的那几十条里，画好的那一张跟着下一句寄给他看（见 prompt/messages.js），跟一张照片一样厚
   const drawn = (m.items || []).filter((it) => it && it.type === "draw").length * THICK.photo;
-  const calls = (m.calls || []).reduce((a, c) => a + 60 + len(JSON.stringify(c.input || {})) + len(c.out), 0);
+  // 翻邸报读第 1 回附的配图（见 dibaoTools.js 的 pic）跟一张照片一样厚
+  const calls = (m.calls || []).reduce((a, c) => a + 60 + len(JSON.stringify(c.input || {})) + len(c.out) + (c.pic ? THICK.photo : 0), 0);
   return THICK.row + len(m.raw) + (changed ? 60 + THICK.meme : 0) + calls + drawn;
 }
 

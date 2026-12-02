@@ -8,7 +8,7 @@
 // 把结果递回去，他接着说。一样记成 { id, name, input, out, err, note, card: [] }，note 是聊天里那一行小字。
 // 同一样调用可能两台设备都替他办（别的设备发的、这台替它放）：写的只有收藏、读过的记号，办两回结果一样（记号取大的）。
 // =====================================================
-import { readItem, packItem, itemKey, textKey, origKey, DIBAO_ITEM, CHUNK_MARK, KEEP_DAYS, daysApart } from "./dibao.js";
+import { readItem, packItem, itemKey, textKey, origKey, DIBAO_ITEM, CHUNK_MARK, KEEP_DAYS, daysApart, plainText } from "./dibao.js";
 
 export const PART_MAX = 12000; // 一回最多读多少字
 const LIST_MAX = 60;
@@ -114,9 +114,12 @@ export async function doDibao(name, input, io) {
     const order = shelf.slice().sort((a, b) => (a.day === b.day ? a.at - b.at : a.day < b.day ? 1 : -1)).slice(0, LIST_MAX);
     const lines = [];
     for (const x of order) {
-      const nZh = partsOf((await io.text(x.id)) || x.gist || "").length || 1;
+      const zh = (await io.text(x.id)) || x.gist || "";
+      const nZh = partsOf(zh).length || 1;
       const nOrig = partsOf((await io.orig(x.id)) || "").length;
-      lines.push(`${x.id}｜${x.title}｜${x.site}｜${x.day}｜${x.n || "?"} 字｜${x.keep ? WHO[x.keep.who] : "没收"}｜${seenSay(x, nZh, nOrig)}`);
+      // 多少字：存的时候记了的照记的；早先（11 月 30 日那几份）没记，现数译文（12 月 2 日他说单子上是问号）
+      const n = x.n || Array.from(plainText(zh)).length;
+      lines.push(`${x.id}｜${x.title}｜${x.site}｜${x.day}｜${n || "?"} 字｜${x.keep ? WHO[x.keep.who] : "没收"}｜${seenSay(x, nZh, nOrig)}`);
     }
     const nFresh = shelf.filter((x) => fresh(x, io.today)).length;
     return {
@@ -136,7 +139,8 @@ export async function doDibao(name, input, io) {
     `《${it.title}》${lang === "orig" ? "（原文）" : ""}`,
     `出处：${it.site}${it.org ? `（${it.org}）` : ""}　${it.cat ? it.cat + "　" : ""}${it.day}`,
     ...(it.by ? [`作者：${it.by}`] : []),
-    ...(it.cap ? [`配图：${it.cap}`] : it.pic ? ["配了一张图（你这边看不到图）"] : []),
+    // 配图：读第 1 回的时候图跟着这一回递给他（12 月 2 日她定的；寄的时候见 game/jianghu.js 的 apiBlocks），后面几回只写一句
+    ...(it.pic ? [p === 1 ? `配图附在这一回最后${it.cap ? `（图注：${it.cap}）` : ""}。` : `配了一张图${it.cap ? `（图注：${it.cap}）` : ""}，读第 1 回的时候附过。`] : []),
     `原文链接：${it.url}`,
     ...(it.keep ? [it.keep.who === "him" ? "你收着这一份。" : "她收着这一份。"] : []),
     parts.length > 1 ? `—— 第 ${p} 回，一共 ${parts.length} 回 ——` : "",
@@ -149,7 +153,7 @@ export async function doDibao(name, input, io) {
     seen.at = io.at;
     await io.save(it.id, { seen });
   }
-  return { out: `${head.join("\n")}\n\n${parts[p - 1]}${tail}`, note: DIBAO_NOTE.read(it.title), err: false };
+  return { out: `${head.join("\n")}\n\n${parts[p - 1]}${tail}`, note: DIBAO_NOTE.read(it.title), err: false, ...(it.pic && p === 1 ? { pic: it.id } : {}) };
 }
 
 // 替他办他调的那几样（还没结果的），回新的一份。io 同上，items 是个取单子的函数（要办的时候才取）
@@ -183,7 +187,8 @@ export async function runDibaoCalls(calls, io) {
     let note = r.note || "";
     if (note && said.has(note)) note = "";
     if (note) said.add(note);
-    out.push({ ...c, input, out: r.out, err: !!r.err, note, card: [] });
+    // pic：这一回要附的配图是哪一份的（只记编号，图本身不进对话，寄的时候照编号去存档里取，见 dibaoPicBlock）
+    out.push({ ...c, input, out: r.out, err: !!r.err, note, card: [], ...(r.pic ? { pic: r.pic } : {}) });
   }
   return out;
 }

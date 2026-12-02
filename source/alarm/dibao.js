@@ -12,7 +12,7 @@ import { newId } from "../src/util.js";
 import { costOf, usageKey } from "../src/models.js";
 import {
   CHUNK_JOIN, plainText, DIBAO_KEY, DIBAO_ITEM, itemKey, picKey, textKey, origKey, langOf, PAGE_TEXT_MAX, BODY_MIN, splitChunks, HEAD_SYSTEM, headUser, NEXT_SYSTEM, nextUser, parseHead, parseNext, DAILY_MAX, STOPS_MAX, dayOf, readIndex, packIndex, readItem, packItem, expired, prune, dueNow, pickStops, seenUrls,
-  safeUrl, normUrl, pageMeta, articleText, pageLinks, imageInfo, picOk, PIC_RAW_MAX, PICK_SYSTEM, pickUser, parsePick,
+  safeUrl, normUrl, pageMeta, articleText, pageLinks, scopeLinks, imageInfo, picOk, PIC_RAW_MAX, PICK_SYSTEM, pickUser, parsePick,
 } from "../src/dibao.js";
 import { ROAD } from "../src/dibaoRoad.js";
 
@@ -171,13 +171,15 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
       let page = await get(stop.url);
       let done = false;
       for (let depth = 0; depth < 2 && !done; depth++) {
-        const links = pageLinks(page.html, page.url).filter((l) => !seen.has(normUrl(l.url)));
+        // 只在这一站自己那一块里挑（见 src/dibao.js 的 scopeLinks）；往里走一层也照这一站的那一块
+        const links = scopeLinks(pageLinks(page.html, page.url).filter((l) => !seen.has(normUrl(l.url))), stop.url);
         let link = null;
         let art = null;
         // 这一站本身是不是一篇：路书上“专题”那一类多半是；链接没几条的也是。先读它自己
         const self = { url: page.url, text: stop.name };
         const selfOk = !depth && !seen.has(normUrl(page.url));
-        if (selfOk && (stop.cat === "专题" || links.length < 4)) {
+        // （“专题”写在路书的 kind 上，比如“官方建筑专题”；原来比的是 cat，从来没对上过，12 月 2 日改的）
+        if (selfOk && (/专题/.test(stop.kind || "") || links.length < 4)) {
           link = self;
           art = page;
         } else if (links.length >= 4) {
@@ -240,7 +242,7 @@ export async function runDibao({ store, cloud, settings = {}, now = Date.now(), 
         }
         if (head.skip) {
           // 挑中的是个栏目页：从它上面再挑一回（只多走这一层）
-          if (!depth && pageLinks(art.html, art.url).filter((l) => !seen.has(normUrl(l.url))).length >= 4) {
+          if (!depth && scopeLinks(pageLinks(art.html, art.url).filter((l) => !seen.has(normUrl(l.url))), stop.url).length >= 4) {
             note("挑中的不是文章（" + head.skip + "），往里再走一层");
             page = art;
             continue;

@@ -157,12 +157,17 @@ export const namesOf = (board) => [(board && board.names && board.names[0]) || H
 
 // 一步里他调了几样，寄回去的时候：他那一条后面跟着 tool_use，下一句（她的、或者他接着说的那一条前面）是 tool_result。
 // 回 { uses, results }：uses 接在他那一条的字后面；results 放在紧跟着的那一句最前面（tool_result 得排在头里）
-export function apiBlocks(m) {
+// picOf(c)：这一样带的图（翻邸报读第 1 回附的配图，见 ../dibaoTools.js 的 pic），取得到就跟着字一起递；取不到的说一声
+export function apiBlocks(m, picOf = null) {
   const calls = (m && m.calls) || [];
   const uses = calls.map((c) => ({ type: "tool_use", id: c.id, name: c.name, input: c.input && typeof c.input === "object" ? c.input : {} }));
   const results = calls.map((c) => {
     const none = TOOL_NAMES.has(c.name) ? "（这一步没有结果：开封府没来得及替你调引擎。）" : "（这一步没有结果：开封府没来得及替你办。）";
     const r = { type: "tool_result", tool_use_id: c.id, content: typeof c.out === "string" && c.out ? c.out : none };
+    if (c.pic && typeof c.out === "string") {
+      const blk = picOf ? picOf(c) : null;
+      r.content = blk ? [{ type: "text", text: r.content }, blk] : [{ type: "text", text: r.content + "\n\n（配图这一回没带上：读得早了，或者已经清掉了。）" }];
+    }
     if (c.err || typeof c.out !== "string") r.is_error = true;
     return r;
   });

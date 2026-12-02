@@ -51,7 +51,7 @@ export const BY_MAX = 60; // 作者那一行最多几个字
 export const GIST_MAX = 360;
 export const PAGE_TEXT_MAX = 36000; // 一篇文章最多译多少字（原文的字数；再长的只译前面，记 cut）
 export const CHUNK = 5000; // 一回交给小模型译多少字：那一头最多等一百五十秒，整篇一口气译不完，一段一段来
-export const BODY_MIN = 300; // 译出来不到这么多字的不算一篇
+export const BODY_MIN = 600; // 译出来不到这么多字的不算一篇（原来 300：12 月 2 日捞回一段三百多字的开场白，她定提到 600）
 export const LINKS_MAX = 70; // 一页最多给小模型看多少条链接
 export const PIC_RAW_MAX = 700 * 1024; // 图的原件超过这么大就不要了（闹钟不会压图）
 export const PIC_MIN_SIDE = 240; // 比这个还小的图多半是图标
@@ -285,6 +285,36 @@ export function normUrl(u) {
   }
 }
 
+// 一站挑文章的时候只在它自己那一块里挑（12 月 2 日：路书上桂离宫那一站挂在京都御所那个站底下，几处宫殿共用一个站，
+// 整页的链接都交给小模型挑，挑中了京都御所那边的一篇，出处还写着桂离宫）：
+//   那一站的网址在哪个目录底下（比如 /en/katsura-rikyu/），先只要这个目录底下的；不够 FEW 条，放宽到同一个站；同一个站也不够，照原来整页的
+const hostOf = (u) => {
+  try {
+    return new URL(u).host.toLowerCase().replace(/^www\./, "");
+  } catch (e) {
+    return "";
+  }
+};
+const dirOf = (u) => {
+  try {
+    const p = new URL(u).pathname.toLowerCase();
+    return p.slice(0, p.lastIndexOf("/") + 1) || "/";
+  } catch (e) {
+    return "/";
+  }
+};
+export function scopeLinks(links, stopUrl, few = 4) {
+  const host = hostOf(stopUrl);
+  if (!host) return links;
+  const dir = dirOf(stopUrl);
+  const site = links.filter((l) => hostOf(l.url) === host);
+  if (dir !== "/") {
+    const under = site.filter((l) => dirOf(l.url).startsWith(dir));
+    if (under.length >= few) return under;
+  }
+  return site.length >= few ? site : links;
+}
+
 // ---- 从网页里抽东西（没有浏览器，照字找）----
 const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", mdash: "—", ndash: "–", hellip: "…", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", copy: "©", middot: "·" };
 export const unescapeHtml = (s) =>
@@ -512,11 +542,12 @@ const TRANSLATE_HOW = `怎么译：
 - 忠实，通顺，是给人读的中文，不是逐词硬翻；原文说了什么就译什么，不删、不加、不概括、不评论。
 - 照原文分段，段和段之间空一行；小标题单独占一行。
 - 人名、地名、书名头一回出现的时候，译名后面用括号附原文。
-- 不是正文的东西不译、直接略过：导航、订阅和捐款的话、广告、分享按钮、作者简介、相关阅读、评论区、夹在正文里的图片说明和图片版权，还有正文开头重复一遍的题目、作者栏、发表和更新的日期、分类标签。`;
+- 不是正文的东西不译、直接略过：导航、订阅和捐款的话、广告、分享按钮、作者简介、相关阅读、评论区、夹在正文里的图片说明和图片版权，还有正文开头重复一遍的题目、作者栏、发表和更新的日期、分类标签。
+- 一律用简体中文写。原文里的日文汉字、繁体字都换成简体的写法（比如“内裏”写成“内里”、“離宮”写成“离宫”），人名、地名也一样。`;
 export const HEAD_SYSTEM = `你在替一份叫“邸报”的私人小报把一篇外文文章译成中文。读报的人读中文，想读的是文章本身，不是摘要。
 
 下面是从一个网页上取下来的字（可能只是开头的一段，后面的另外给你）。先看它是不是一篇讲得出东西的文章：
-- 不是（栏目页、目录、一堆链接、报错页、要登录或者付钱才看得到、只有两三句话、只有开头一小段后面要去别处才看得全）：不译，只回一行“不要：一句话说为什么”。
+- 不是（栏目页、目录、一堆链接、报错页、要登录或者付钱才看得到、只有两三句话、只有开头一小段后面要去别处才看得全；只是一段开场白或者导言、正经内容要点进别的链接才有的，比如结尾写着“内容陆续增加”“详见各页”，也算不是）：不译，只回一行“不要：一句话说为什么”。
 - 是：起一个中文标题（照原题的意思译，别加原文没有的噱头），然后把给你的这一段从头到尾译成中文。原文本来就是中文的，照原样抄下来，只把不是正文的东西略过。
 
 ${TRANSLATE_HOW}

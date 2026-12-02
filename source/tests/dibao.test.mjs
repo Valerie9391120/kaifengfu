@@ -1,7 +1,7 @@
 // 邸报（src/dibao.js、alarm/dibao.js）：存的格式、挑去哪儿、从网页里抽东西、认小模型回的话、出一回门（网页和小模型都是假的）
 import {
   DIBAO_KEY, itemKey, picKey, DAILY_MAX, KEEP_DAYS, HOUR, STOPS_MAX, TRIES_MAX, RETRY_GAP, SITE_REST, dayOf, daysApart, readIndex, packIndex, readItem, packItem,
-  keepItem, unkeepItem, expired, prune, dueNow, pickStops, seenUrls, safeUrl, absUrl, normUrl, unescapeHtml, pageMeta, articleText, pageLinks, imageInfo, picOk,
+  keepItem, unkeepItem, expired, prune, dueNow, pickStops, seenUrls, safeUrl, absUrl, normUrl, unescapeHtml, pageMeta, articleText, pageLinks, scopeLinks, imageInfo, picOk,
   PICK_SYSTEM, pickUser, parsePick, HEAD_SYSTEM, headUser, NEXT_SYSTEM, nextUser, parseHead, parseNext, splitChunks, tidyBody, textKey, origKey, CHUNK_MARK, plainText, readRd, langOf, CHUNK, PAGE_TEXT_MAX, BODY_MIN, PIC_RAW_MAX,
 } from "../src/dibao.js";
 import { ROAD } from "../src/dibaoRoad.js";
@@ -106,7 +106,7 @@ ok(picOk({ mime: "image/jpeg", w: 1200, h: 630 }, 150000) && !picOk({ mime: "ima
 ok(parsePick("选：3", 5) === 2 && parsePick("我看了看，选: 12 这一篇", 20) === 11 && parsePick("选：无", 5) === -1 && parsePick("选：9", 5) === -1 && parsePick("选：0", 5) === -1 && parsePick("随便", 5) === -1 && parsePick("", 5) === -1, "挑的那一行：认编号；没挑、编号不在单子里、没照格式的都算没挑");
 const stop = ROAD[0];
 ok(pickUser(stop, [{ url: "https://x.org/a", text: "An article" }, { url: "https://x.org/b", text: "Another" }]).endsWith("链接：\n1. An article\n2. Another") && !pickUser(stop, [{ url: "https://x.org/a", text: "An article" }]).includes("https://x.org/a"), "给它看的链接单子：只有编号和字，网址不给它（它挑的是号，网址我们自己取）");
-const gist = "十七世纪英国有个叫巴特勒的医生，据说手里有一块能把铅变成金子的红石头。文章顺着一枚戒指讲下去：戒指上那块石头是谁给的，当时的人凭什么信，后来的化学家又怎么拿它当证据去验。" + "作者翻了当年的信和账本，一样一样对。".repeat(2);
+const gist = "十七世纪英国有个叫巴特勒的医生，据说手里有一块能把铅变成金子的红石头。文章顺着一枚戒指讲下去：戒指上那块石头是谁给的，当时的人凭什么信，后来的化学家又怎么拿它当证据去验。" + "作者翻了当年的信和账本，一样一样对。".repeat(8); // 译出来的够六百字（BODY_MIN，12 月 2 日提的）
 const BODY = [gist, "## 一枚戒指", gist, gist].join("\n\n"); // 假的译文，四段
 const h1 = parseHead(`标题：巴特勒医生和哲人石\n配图：要\n译文：\n${BODY}`);
 ok(h1.title === "巴特勒医生和哲人石" && h1.pic === true && h1.body === BODY && h1.body.split("\n\n").length === 4, "头一段回的：标题、配图、“译文：”后面一直到完都是正文，分段留着");
@@ -344,7 +344,7 @@ const NOW = at(2026, 12, 1, 8, 3);
   const r3 = await runDibao({ store: store3, cloud: w3.cloud, settings: {}, now: NOW, log: () => {}, get: w3.get, road: one });
   ok(r3.items.length === 1 && readItem(store3.m.get(itemKey(r3.items[0].id))).cut === true && store3.m.get(textKey(r3.items[0].id)).split("后面的一段。").length === 2 && r3.notes[0].includes("没译完") && Array.from(store3.m.get(origKey(r3.items[0].id))).length < 10500 && Array.from(store.m.get(origKey(r.items[0].id))).length > 11000,
     "后面有一段没译成：前面译好的留着，记着没译完；原文也只留译了的那几段");
-  ok(BODY_MIN === 300, "译出来不到三百字的不算一篇");
+  ok(BODY_MIN === 600, "译出来不到六百字的不算一篇（12 月 2 日从三百提上来的）");
 }
 { // 取网页的那一手：不去的网址、跳到内网、不是网页的
   let threw = "";
@@ -358,6 +358,22 @@ const NOW = at(2026, 12, 1, 8, 3);
   const good = async (u) => (u === "https://a.org/" ? { status: 301, ok: false, headers: { get: (k) => (k === "location" ? "/home" : null) } } : { status: 200, ok: true, headers: { get: (k) => (k === "content-type" ? "text/html; charset=utf-8" : null) }, arrayBuffer: async () => new TextEncoder().encode("<p>你好</p>").buffer });
   const got = await netGet("https://a.org/", { fetchImpl: good });
   ok(threw === "url" && threw2 === "url" && threw3 === "type" && got.url === "https://a.org/home" && got.html === "<p>你好</p>", "取网页：内网的不去、跳到内网的不跟、不是网页的不要；正常的跟着跳转取回来");
+}
+
+// ---- 12 月 2 日他读了头一批以后改的 ----
+{
+  const L = (u) => ({ url: u, text: "A long enough article title " + u });
+  const stopU = "https://kyoto-gosho.kunaicho.go.jp/en/katsura-rikyu/";
+  const katsura = [1, 2, 3, 4].map((i) => L(`https://kyoto-gosho.kunaicho.go.jp/en/katsura-rikyu/page${i}.html`));
+  const gosho = [1, 2, 3, 4, 5].map((i) => L(`https://kyoto-gosho.kunaicho.go.jp/en/kyoto-gosho/page${i}.html`));
+  const away = [1, 2, 3, 4].map((i) => L(`https://other.example.org/a${i}`));
+  ok(eq(scopeLinks([...gosho, ...katsura, ...away], stopU), katsura), "一站只在它自己那一块里挑：桂离宫那一站不挑京都御所那边的");
+  ok(eq(scopeLinks([...gosho, katsura[0], ...away], stopU), [...gosho, katsura[0]]), "那一块里不够四条：放宽到同一个站");
+  ok(eq(scopeLinks([gosho[0], ...away], stopU), [gosho[0], ...away]), "同一个站也不够：照原来整页的");
+  ok(eq(scopeLinks([...away, ...gosho], "https://www.kunaicho.go.jp/"), [...away, ...gosho]) && eq(scopeLinks([...away, ...gosho], "https://other.example.org/"), away), "站的网址就是根目录：整个站都算它那一块");
+  ok(HEAD_SYSTEM.includes("只是一段开场白或者导言、正经内容要点进别的链接才有的，比如结尾写着“内容陆续增加”“详见各页”，也算不是") &&
+     HEAD_SYSTEM.includes("一律用简体中文写。原文里的日文汉字、繁体字都换成简体的写法（比如“内裏”写成“内里”、“離宮”写成“离宫”），人名、地名也一样。") &&
+     NEXT_SYSTEM.includes("一律用简体中文写。"), "写给小模型的话：开场白、导言不算文章；一律简体（她 12 月 2 日点头的原话）");
 }
 
 console.log(`\n通过 ${pass}  失败 ${failN}`);

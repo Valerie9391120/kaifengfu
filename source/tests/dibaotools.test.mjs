@@ -2,6 +2,8 @@
 import { DIBAO_TOOLS, DIBAO_NAMES, isDibaoCall, runDibaoCalls, cutDibao, dibaoIo, unreadDibao, partsOf, PART_MAX, seenSay } from "../src/dibaoTools.js";
 import { itemKey, textKey, origKey, readItem, CHUNK_JOIN } from "../src/dibao.js";
 import { buildSystem, DIBAO_SECTION, dibaoLine } from "../src/prompt/system.js";
+import { apiBlocks } from "../src/game/jianghu.js";
+import { buildMessages } from "../src/prompt/messages.js";
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("ok:", m); } else { fail++; console.log("FAIL:", m); } };
@@ -30,7 +32,7 @@ ok(partsOf("短的一篇。\n\n第二段。").length === 1 && partsOf("").length
 
 { // 列单子、读、记看过了、收、不收
   const st = mkStore();
-  put(st, { id: "a1", day: TODAY, at: 1, title: "一只会记账的陶罐", by: "编的作者", cap: "陶罐" }, long, [para("A", 30), para("B", 30), para("C", 30)].join(CHUNK_JOIN));
+  put(st, { id: "a1", day: TODAY, at: 1, title: "一只会记账的陶罐", by: "编的作者", cap: "陶罐", pic: 1 }, long, [para("A", 30), para("B", 30), para("C", 30)].join(CHUNK_JOIN));
   put(st, { id: "b2", day: TODAY, at: 2, title: "礁石上的钟", keep: { who: "her", at: 5 } }, para("礁", 3));
   put(st, { id: "c3", day: "2026-11-29", at: 1, title: "前天的", lang: "zh" }, para("前", 3));
   put(st, { id: "x5", day: "2026-11-25", at: 1, title: "过期的" }, para("过", 3));
@@ -47,9 +49,12 @@ ok(partsOf("短的一篇。\n\n第二段。").length === 1 && partsOf("").length
 
   r = await runDibaoCalls([call("dibao_read", { id: "a1" })], io());
   const n = partsOf(long).length;
-  ok(r[0].out.startsWith("《一只会记账的陶罐》\n出处：某某馆（编的）　历史考古　2026-12-01\n作者：编的作者\n配图：陶罐\n原文链接：https://example.org/a1") && r[0].out.includes(`—— 第 1 回，一共 ${n} 回 ——`) && r[0].out.includes("甲第1节") && r[0].out.endsWith(`part 写 2 接着读。）`) && r[0].note === "读了邸报：《一只会记账的陶罐》",
+  ok(r[0].out.startsWith("《一只会记账的陶罐》\n出处：某某馆（编的）　历史考古　2026-12-01\n作者：编的作者\n配图附在这一回最后（图注：陶罐）。\n原文链接：https://example.org/a1") && r[0].out.includes(`—— 第 1 回，一共 ${n} 回 ——`) && r[0].out.includes("甲第1节") && r[0].out.endsWith(`part 写 2 接着读。）`) && r[0].note === "读了邸报：《一只会记账的陶罐》",
     "写编号：读那一份（标题、出处、作者、配图、原文链接、第几回；后面还有说一声）");
+  ok(r[0].pic === "a1", "读第 1 回：记下要附哪一份的配图（只记编号，图不进对话）");
   ok(JSON.stringify(readItem(st.m.get(itemKey("a1"))).seen) === JSON.stringify({ at: 1234, zh: 1 }), "读过的记一笔：译文读到第 1 回");
+  const r2 = await runDibaoCalls([call("dibao_read", { id: "a1", part: 2 })], io());
+  ok(!r2[0].pic && r2[0].out.includes("配了一张图（图注：陶罐），读第 1 回的时候附过。"), "读后面几回：不再附图，只说一句");
   r = await runDibaoCalls([call("dibao_read", { id: "a1", part: 99 })], io());
   ok(r[0].out.includes(`—— 第 ${n} 回，一共 ${n} 回 ——`) && r[0].out.endsWith("（完。）") && readItem(st.m.get(itemKey("a1"))).seen.zh === n, "part 写多了读最后一回；读完了记着");
   r = await runDibaoCalls([call("dibao_read", { id: "a1", part: 1 })], io());
@@ -93,6 +98,26 @@ ok(partsOf("短的一篇。\n\n第二段。").length === 1 && partsOf("").length
   ok(DIBAO_SECTION === "【邸报】\n南衙里有一份每日邸报。想看就看，不是作业，也不用写读后感。想翻的时候用 dibao_read：不写编号就列出眼下有哪几份，写编号就读那一份。读到喜欢的，可以用 dibao_keep 收起来，她那边会看到这一份是你收的。",
     "那一段一字不改照她的稿子");
   ok(b.nowNote.includes("\n邸报：有 2 份你还没看过。") && !a.nowNote.includes("邸报"), "【此刻】：有没看过的附一行，没有的不附");
+}
+
+// ---- 12 月 2 日：单子上的字数、读第 1 回附配图 ----
+{
+  const st = mkStore();
+  put(st, { id: "old1", day: TODAY, at: 1, title: "早先存的一份", n: 0 }, "七个字的译文。");
+  const r = await runDibaoCalls([call("dibao_read", {})], dibaoIo(st, TODAY, 1));
+  ok(r[0].out.includes("old1｜早先存的一份｜某某馆｜2026-12-01｜7 字｜"), "早先存的没记字数：单子上现数译文，不写问号");
+
+  const pic = "data:image/png;base64,iVBORw0KGgo=";
+  const m = { role: "him", calls: [{ id: "u1", name: "dibao_read", input: { id: "a1" }, out: "《陶罐》\n配图附在这一回最后。", pic: "a1" }] };
+  const withPic = apiBlocks(m, () => ({ type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } })).results[0];
+  const noPic = apiBlocks(m, () => null).results[0];
+  ok(Array.isArray(withPic.content) && withPic.content[0].text.startsWith("《陶罐》") && withPic.content[1].type === "image" && !withPic.is_error, "读第 1 回：配图跟着字一起递给他");
+  ok(Array.isArray(noPic.content) && noPic.content.length === 1 && noPic.content[0].text.endsWith("（配图这一回没带上：读得早了，或者已经清掉了。）"), "图取不到（清掉了）：说一声没带上");
+  ok(typeof apiBlocks({ role: "him", calls: [{ id: "u2", name: "dibao_read", input: {}, out: "单子" }] }).results[0].content === "string", "不带图的照旧是一串字");
+  const msgs = [{ role: "her", id: "h1", text: "翻翻邸报", ts: 1 }, { ...m, id: "m1", raw: "我看看。", ts: 2 }, { role: "her", id: "h2", text: "好看吗", ts: 3 }];
+  const built = buildMessages(msgs, {}, () => null, () => null, () => null, () => null, { dibaoPic: (id) => (id === "a1" ? pic : null) }).messages;
+  const tr = built.flatMap((x) => (Array.isArray(x.content) ? x.content : [])).find((b) => b.type === "tool_result");
+  ok(tr && Array.isArray(tr.content) && tr.content.some((b) => b.type === "image" && b.source.data === "iVBORw0KGgo="), "寄给他的那一整段里：最近读的那一回带着图（照编号去存档取）");
 }
 
 console.log(`\n通过 ${pass}  失败 ${fail}`);
