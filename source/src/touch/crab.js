@@ -9,9 +9,9 @@ export const CRAB_W = 12.3, CRAB_H = 8.8;
 const BODY = "#D97757", EDGE = "#C2664A", INK = "#1f1a17", PINK = "#ff8fa3";
 
 // 表情：normal 普通（会眨）、happy 眯眼笑、wide 瞪圆、closed 闭眼、wink 单边眨、
-// angry 生气、x 泪眼、cool 戴墨镜（12 月 3 日她点名要的）、love 爱心眼（按住不动“摸摸”的那一只）
+// angry 生气、x 泪眼、cool 戴墨镜（12 月 3 日她点名要的）、love 爱心眼（随机袋里不出；按住的喷泉里偶尔喷一只）
 export const POSES = ["normal", "happy", "wide", "closed", "wink", "angry", "x", "cool", "love"];
-// 随机蹦出来的一只用哪个表情：笑和普通多些，生气、泪眼、墨镜偶尔
+// 随机蹦出来的一只用哪个表情：笑和普通多些，生气、泪眼、墨镜偶尔（爱心眼不在袋里）
 const BAG = ["happy", "happy", "happy", "normal", "normal", "closed", "wide", "wink", "angry", "x", "cool"];
 export const pickPose = (r = Math.random()) => BAG[Math.min(BAG.length - 1, Math.floor(r * BAG.length))];
 

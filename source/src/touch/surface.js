@@ -6,8 +6,9 @@
 // source/licenses/touch-space-LICENSE.md，只许非商用）。画面是另写的：那边是拿 WebGL 把一张底图扭着变形，
 // 这里盖在真的聊天记录上面，底下的页面扭不了，只在一张透明的画布上画：
 //   水纹：按下落一滴，滑动时每隔 22 落一滴，每滴一两道圈往外走（150/秒，1.6 秒散完）
-//   小螃蟹：按下原地蹦出来一只瞪圆眼的；滑动时沿着轨迹隔一小段蹦一只，随机表情，落地压扁弹起，
-//     一秒多淡掉；按住不动是“摸摸”，那一只换成爱心眼、脸红，往上飘小爱心，松手才走（见 crab.js）
+//   小螃蟹：按下原地蹦出来一只瞪圆眼的；滑动时沿着轨迹隔一小段蹦一只（蹦出点照滑速往前预判补事件延迟），
+//     随机表情，落地压扁弹起，站一会儿顺着滑的方向抛落；按住不动是喷泉，从指尖上方持续往外喷小蟹
+//     （偶尔爱心眼、偶尔一颗小爱心），松手就停（见 crab.js）
 //   （皮肤、不画两种 12 月 3 日她定了删掉，只留水纹，另加小螃蟹）
 // 只在有东西在动的时候跑，静下来擦干净、一帧都不画。
 
@@ -52,13 +53,13 @@ export function createSurface(canvas, opt = {}) {
     const d = { x, y, t: now(), amp };
     if (drops.length < MAX_DROPS) drops.push(d); else { drops[dropHead] = d; dropHead = (dropHead + 1) % MAX_DROPS; }
   }
-  // 一只蟹：脚底站在 (x,y)，带一点歪头和随机朝向；hold 着的不走（“摸摸”的那一只）。
+  // 一只蟹：脚底站在 (x,y)，带一点歪头和随机朝向。
   // vx、vy：淡出的时候顺着手指滑动的方向抛出去、往下掉（12 月 3 日 20:40 她要的抛落感）
   function emitCrab(x, y, p, pose, vx, vy) {
     const c = {
       x, y: y + 4, t: now(), pose: pose || pickPose(), size: rand(26, 34) * (0.9 + 0.5 * p),
       tilt: rand(-0.16, 0.16), flip: Math.random() < 0.5 ? -1 : 1, blush: Math.random() < 0.35 ? 1 : 0,
-      blinkAt: now() + rand(0.6, 1.2), hold: false, vx: vx || 0, vy: vy || 0,
+      blinkAt: now() + rand(0.6, 1.2), vx: vx || 0, vy: vy || 0,
     };
     if (crabs.length < MAX_CRABS) crabs.push(c); else { crabs[crabHead] = c; crabHead = (crabHead + 1) % MAX_CRABS; }
     return c;
@@ -67,7 +68,15 @@ export function createSurface(canvas, opt = {}) {
     const h = { x: x + rand(-14, 14), y, t: now(), drift: rand(-8, 8), cell: rand(1.8, 2.6) };
     if (hearts.length < MAX_HEARTS) hearts.push(h); else { hearts[heartHead] = h; heartHead = (heartHead + 1) % MAX_HEARTS; }
   }
-  const crabAlive = (c, t) => c.hold || t - c.t < CRAB_LIFE;
+  // 喷泉的一只（22:10 她要的：按住不动像喷泉一样持续蹦）：从指尖上方喷出去，整条命都在飞——
+  // 往上一股劲（vy 往下为正，所以是负的）、重力拽回来，边转边走，最后淡掉
+  function emitFount(x, y, p) {
+    const c = emitCrab(x, y, p, Math.random() < 0.22 ? "love" : null, rand(-150, 150), rand(-330, -190));
+    c.fly = true; c.life = rand(0.8, 1.05);
+    if (c.pose === "love") c.blush = 1;
+    return c;
+  }
+  const crabAlive = (c, t) => t - c.t < (c.life || CRAB_LIFE);
 
   // ---------- 画 ----------
   let running = false, last = 0;
@@ -82,11 +91,11 @@ export function createSurface(canvas, opt = {}) {
   function frame(ts) {
     if (!alive) { running = false; return; }
     last = ts;
-    // “摸摸”的那一只：按住的时候每隔一会儿飘一颗爱心
+    // 按住不动：0.4 秒起喷泉——每隔一小会儿从指尖上方喷一只（喷口抬高 34，不被手指挡），偶尔一颗爱心
     if (effect === "crab") for (const f of fingers.values()) {
-      if (f.crab && f.crab.hold && now() - (f.lastHeart || 0) > 0.45) { f.lastHeart = now(); emitHeart(f.crab.x, f.crab.y - f.crab.size * 0.9); }
-      else if (f.crab && !f.crab.hold && !f.moved && now() - f.downT > 0.55) { // 按住没动：这一只变成“摸摸”
-        f.crab.hold = true; f.crab.pose = "love"; f.crab.blush = 1; f.lastHeart = 0;
+      if (!f.moved && now() - f.downT > 0.4 && now() - (f.lastF || 0) > (reduced ? 0.34 : 0.14)) {
+        f.lastF = now(); emitFount(f.lx, f.ly - 34, f.p);
+        if (now() - (f.lastHeart || 0) > 0.7) { f.lastHeart = now(); emitHeart(f.lx, f.ly - 64); }
       }
     }
     draw();
@@ -109,7 +118,12 @@ export function createSurface(canvas, opt = {}) {
     } else if (effect === "crab") {
       for (const c of crabs) {
         const age = t - c.t; if (age < 0 || !crabAlive(c, t)) continue;
-        let a = 1, py = 0, sx = 1, sy = 1;
+        let a = 1, py = 0, sx = 1, sy = 1, tx = 0, spin = 0;
+        if (c.fly) { // 喷泉的：整条命都是抛物线
+          if (age < 0.08) { sx = sy = Math.max(0.1, age / 0.08); }
+          if (!reduced) { tx = c.vx * age; py = -(c.vy * age + 560 * age * age); spin = (c.vx >= 0 ? 1 : -1) * 1.6 * age; }
+          if (age > c.life - 0.28) a = Math.max(0, (c.life - age) / 0.28);
+        } else {
         if (age < POP && !reduced) { // 蹦出来：从脚底冒头，压扁一下再弹起
           const k = age / POP, u = k - 1;
           const f = 1 + 2.7 * u * u * u + 1.7 * u * u;
@@ -117,11 +131,11 @@ export function createSurface(canvas, opt = {}) {
         } else if (age < POP) a = Math.min(1, age / POP);
         const mid = age - POP;
         if (mid > 0 && !reduced) { sy *= 1 + 0.02 * Math.sin(mid * 2.6); sx *= 1 - 0.02 * Math.sin(mid * 2.6); }
-        let tx = 0, spin = 0;
-        if (!c.hold && age > CRAB_LIFE - CRAB_FADE) { // 抛落：顺着滑的方向甩出去、重力往下坠，边掉边转、边淡
+        if (age > CRAB_LIFE - CRAB_FADE) { // 抛落：顺着滑的方向甩出去、重力往下坠，边掉边转、边淡
           const u = (age - (CRAB_LIFE - CRAB_FADE)) / CRAB_FADE, q = u * CRAB_FADE;
           a = 1 - u;
           if (!reduced) { tx = c.vx * q; py = -(c.vy * q + 560 * q * q); spin = (c.vx >= 0 ? 1 : -1) * 2.4 * q; }
+        }
         }
         // 普通眼睛偶尔眨一下
         let blink = 0;
@@ -169,10 +183,10 @@ export function createSurface(canvas, opt = {}) {
     const [x, y] = at(e), p = pressureOf(e), t = e.timeStamp / 1000;
     const stroke = { samples: [{ x, y, t, p }], start: t, end: t, ended: false };
     strokes.push(stroke);
-    const f = { stroke, lx: x, ly: y, lt: now(), ex: x, ey: y, travel: 0, downT: now(), moved: false };
+    const f = { stroke, lx: x, ly: y, lt: now(), ex: x, ey: y, travel: 0, downT: now(), moved: false, p };
     fingers.set(e.pointerId, f);
     if (effect === "ripple") emitDrop(x, y, 1);
-    else if (effect === "crab") f.crab = emitCrab(x, y, p, "wide"); // 点一下：原地蹦一只瞪圆眼的
+    else if (effect === "crab") emitCrab(x, y, p, "wide"); // 点一下：原地蹦一只瞪圆眼的
     buzz(Math.round(8 + 25 * p)); // 按下那一下：越重越长
     wake();
   };
@@ -185,8 +199,8 @@ export function createSurface(canvas, opt = {}) {
     if (Math.hypot(x - lastS.x, y - lastS.y) >= 1.5) { f.stroke.samples.push({ x, y, t: e.timeStamp / 1000, p }); f.stroke.end = e.timeStamp / 1000; }
     if (effect === "ripple" && Math.hypot(x - f.ex, y - f.ey) > 22) { emitDrop(x, y, 0.35 + Math.min(sp / 2200, 0.5)); f.ex = x; f.ey = y; }
     if (effect === "crab") {
-      if (Math.hypot(x - f.ex, y - f.ey) > 18) f.moved = true; // 挪开了就不算“按住摸摸”
-      if (f.crab && f.crab.hold && !f.moved) { f.crab.x = x; f.crab.y = y + 4; } // “摸摸”的那一只跟着手指蹭
+      if (Math.hypot(x - f.ex, y - f.ey) > 18) f.moved = true; // 挪开了就不算按住，喷泉停
+      f.p = p;
       // 滑动：沿途每走一小段蹦一只（段长随机，免得排成等距的一排）；滑得快、两次事件之间跳过一大段的，
       // 中间也补上（一回至多补 6 只），快滑才有连珠的感觉。记下这一刻滑的方向，淡出的时候照它抛
       if (f.moved) {
@@ -197,7 +211,6 @@ export function createSurface(canvas, opt = {}) {
         while (n < 6) {
           const dx = x - f.ex, dy = y - f.ey, L = Math.hypot(dx, dy), seg = f.seg || 24;
           if (L <= seg) break;
-          if (f.crab && f.crab.hold) { f.crab.hold = false; f.crab.t = now() - POP; } // 真滑走了：那只“摸摸”的放下
           f.ex += (dx / L) * seg; f.ey += (dy / L) * seg;
           const lead = Math.min(sp, 1600) * 0.04;
           emitCrab(f.ex + (dx / L) * lead, f.ey + (dy / L) * lead, p, null, (dx / L) * v, (dy / L) * v); // vy 往下为正（屏幕坐标）
@@ -211,7 +224,6 @@ export function createSurface(canvas, opt = {}) {
   const up = (e) => {
     const f = fingers.get(e.pointerId); if (!f) return;
     f.stroke.end = e.timeStamp / 1000; f.stroke.ended = true;
-    if (f.crab && f.crab.hold) { f.crab.hold = false; f.crab.t = now() - POP; } // 松手：爱心眼那只再留一会儿，然后自己走
     fingers.delete(e.pointerId);
     if (!fingers.size && pause != null) timer = setTimeout(() => flush(), pause);
     wake();

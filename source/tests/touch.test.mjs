@@ -59,7 +59,7 @@ ok(touchEffect({ touch: { effect: "x" } }) === "ripple" && touchEffect({ touch: 
   for (const p of POSES) drawCrab(stub, { pose: p, blush: 1, blink: 0.5 });
   ok(POSES.length === 9 && calls.some(([k]) => k === "fillRect"), "九种表情都画得出来（方块拼的，画布上直接画）");
   const bag = new Set(Array.from({ length: 200 }, (_, i) => pickPose(i / 200)));
-  ok([...bag].every((x) => POSES.includes(x) && x !== "love"), "随机蹦出来的表情都在册子上；爱心眼只留给按住不动的“摸摸”");
+  ok([...bag].every((x) => POSES.includes(x) && x !== "love"), "随机蹦出来的表情都在册子上；爱心眼不在随机袋里（按住的喷泉里才偶尔喷）");
 }
 
 // ---------- 说法库：自己写的那几套（maps.js） ----------
