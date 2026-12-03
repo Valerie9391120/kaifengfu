@@ -16,7 +16,7 @@ import { drawCrab, drawHeart, pickPose, CRAB_W, CRAB_H } from "./crab.js";
 const MAX_DROPS = 40, MAX_CRABS = 26, MAX_HEARTS = 18;
 // 蹦出 0.1s、活 0.58s（站稳只有 0.3s 就抛落）：12 月 3 日晚她一轮一轮调快的（黏糊 → 滞留略久 → 还要 biubiubiu 的连珠感），
 // 头一版是 0.3/1.6/0.35、间隔 52–92
-const POP = 0.1, CRAB_LIFE = 0.58, CRAB_FADE = 0.28, HEART_LIFE = 0.9;
+const POP = 0.07, CRAB_LIFE = 0.58, CRAB_FADE = 0.28, HEART_LIFE = 0.9;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // 轻重：触控笔有真压力；手指按接触面积估（轻点半径约 12–20，按实约 40）；拿不到就当“轻轻”
@@ -191,13 +191,16 @@ export function createSurface(canvas, opt = {}) {
       // 中间也补上（一回至多补 6 只），快滑才有连珠的感觉。记下这一刻滑的方向，淡出的时候照它抛
       if (f.moved) {
         const v = Math.min(sp, 1400) * 0.22 + 40;
+        // 预判：系统报坐标比真手指慢两三帧，蹦出点照滑速往前推一截（至多 40 毫秒那么远）补回来，
+        // 不然蟹永远落在手指屁股后面（12 月 3 日 21:14 她说还有跟手的迟滞感）
         let n = 0;
         while (n < 6) {
           const dx = x - f.ex, dy = y - f.ey, L = Math.hypot(dx, dy), seg = f.seg || 24;
           if (L <= seg) break;
           if (f.crab && f.crab.hold) { f.crab.hold = false; f.crab.t = now() - POP; } // 真滑走了：那只“摸摸”的放下
           f.ex += (dx / L) * seg; f.ey += (dy / L) * seg;
-          emitCrab(f.ex, f.ey, p, null, (dx / L) * v, (dy / L) * v); // vy 往下为正（屏幕坐标），画的时候连着重力一起往下坠
+          const lead = Math.min(sp, 1600) * 0.04;
+          emitCrab(f.ex + (dx / L) * lead, f.ey + (dy / L) * lead, p, null, (dx / L) * v, (dy / L) * v); // vy 往下为正（屏幕坐标）
           f.seg = rand(16, reduced ? 100 : 30); n++;
         }
       }
