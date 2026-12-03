@@ -13,8 +13,9 @@
 
 import { drawCrab, drawHeart, pickPose, CRAB_W, CRAB_H } from "./crab.js";
 
-const MAX_DROPS = 40, MAX_CRABS = 14, MAX_HEARTS = 18;
-const POP = 0.3, CRAB_LIFE = 1.6, CRAB_FADE = 0.35, HEART_LIFE = 0.9;
+const MAX_DROPS = 40, MAX_CRABS = 22, MAX_HEARTS = 18;
+// 蹦出 0.18s、活 1.05s、最后 0.22s 淡掉：12 月 3 日 20:33 她说头一版（0.3/1.6/0.35、间隔 52–92）有迟滞的黏糊感，加密调脆
+const POP = 0.18, CRAB_LIFE = 1.05, CRAB_FADE = 0.22, HEART_LIFE = 0.9;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // 轻重：触控笔有真压力；手指按接触面积估（轻点半径约 12–20，按实约 40）；拿不到就当“轻轻”
@@ -180,9 +181,9 @@ export function createSurface(canvas, opt = {}) {
       if (Math.hypot(x - f.ex, y - f.ey) > 18) f.moved = true; // 挪开了就不算“按住摸摸”
       if (f.crab && f.crab.hold && !f.moved) { f.crab.x = x; f.crab.y = y + 4; } // “摸摸”的那一只跟着手指蹭
       // 滑动：走过一小段蹦一只（段长随机，免得排成等距的一排）
-      if (f.moved && Math.hypot(x - f.ex, y - f.ey) > (f.seg || 64)) {
+      if (f.moved && Math.hypot(x - f.ex, y - f.ey) > (f.seg || 36)) {
         if (f.crab && f.crab.hold) { f.crab.hold = false; f.crab.t = now() - POP; } // 真滑走了：那只“摸摸”的放下
-        emitCrab(x, y, p); f.ex = x; f.ey = y; f.seg = rand(52, reduced ? 140 : 92);
+        emitCrab(x, y, p); f.ex = x; f.ey = y; f.seg = rand(28, reduced ? 120 : 50);
       }
     }
     if (f.travel > 60) { f.travel = 0; buzz(Math.round(5 + 15 * p)); } // 抚的时候：每走一段轻敲一下（网页没有连续震动）
