@@ -13,10 +13,10 @@
 
 import { drawCrab, drawHeart, pickPose, CRAB_W, CRAB_H } from "./crab.js";
 
-const MAX_DROPS = 40, MAX_CRABS = 22, MAX_HEARTS = 18;
-// 蹦出 0.15s、活 0.78s（站稳只有半秒就开始抛落）：12 月 3 日 20:33 她说头一版（0.3/1.6/0.35、间隔 52–92）黏糊，
-// 加密调脆；20:48 还说滞留略久，要一笔没划完、早先蹦的就开始淡——又压短了一轮
-const POP = 0.15, CRAB_LIFE = 0.78, CRAB_FADE = 0.28, HEART_LIFE = 0.9;
+const MAX_DROPS = 40, MAX_CRABS = 26, MAX_HEARTS = 18;
+// 蹦出 0.1s、活 0.58s（站稳只有 0.3s 就抛落）：12 月 3 日晚她一轮一轮调快的（黏糊 → 滞留略久 → 还要 biubiubiu 的连珠感），
+// 头一版是 0.3/1.6/0.35、间隔 52–92
+const POP = 0.1, CRAB_LIFE = 0.58, CRAB_FADE = 0.28, HEART_LIFE = 0.9;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // 轻重：触控笔有真压力；手指按接触面积估（轻点半径约 12–20，按实约 40）；拿不到就当“轻轻”
@@ -187,12 +187,19 @@ export function createSurface(canvas, opt = {}) {
     if (effect === "crab") {
       if (Math.hypot(x - f.ex, y - f.ey) > 18) f.moved = true; // 挪开了就不算“按住摸摸”
       if (f.crab && f.crab.hold && !f.moved) { f.crab.x = x; f.crab.y = y + 4; } // “摸摸”的那一只跟着手指蹭
-      // 滑动：走过一小段蹦一只（段长随机，免得排成等距的一排）；记下这一刻滑的方向，淡出的时候照它抛
-      if (f.moved && Math.hypot(x - f.ex, y - f.ey) > (f.seg || 36)) {
-        if (f.crab && f.crab.hold) { f.crab.hold = false; f.crab.t = now() - POP; } // 真滑走了：那只“摸摸”的放下
-        const L = Math.hypot(x - f.ex, y - f.ey), v = Math.min(sp, 1400) * 0.22 + 40;
-        emitCrab(x, y, p, null, ((x - f.ex) / L) * v, ((y - f.ey) / L) * v); // vy 往下为正（屏幕坐标），画的时候连着重力一起往下坠
-        f.ex = x; f.ey = y; f.seg = rand(28, reduced ? 120 : 50);
+      // 滑动：沿途每走一小段蹦一只（段长随机，免得排成等距的一排）；滑得快、两次事件之间跳过一大段的，
+      // 中间也补上（一回至多补 6 只），快滑才有连珠的感觉。记下这一刻滑的方向，淡出的时候照它抛
+      if (f.moved) {
+        const v = Math.min(sp, 1400) * 0.22 + 40;
+        let n = 0;
+        while (n < 6) {
+          const dx = x - f.ex, dy = y - f.ey, L = Math.hypot(dx, dy), seg = f.seg || 24;
+          if (L <= seg) break;
+          if (f.crab && f.crab.hold) { f.crab.hold = false; f.crab.t = now() - POP; } // 真滑走了：那只“摸摸”的放下
+          f.ex += (dx / L) * seg; f.ey += (dy / L) * seg;
+          emitCrab(f.ex, f.ey, p, null, (dx / L) * v, (dy / L) * v); // vy 往下为正（屏幕坐标），画的时候连着重力一起往下坠
+          f.seg = rand(16, reduced ? 100 : 30); n++;
+        }
       }
     }
     if (f.travel > 60) { f.travel = 0; buzz(Math.round(5 + 15 * p)); } // 抚的时候：每走一段轻敲一下（网页没有连续震动）
