@@ -15,7 +15,7 @@ import { drawCrab, drawHeart, pickPose, CRAB_W, CRAB_H } from "./crab.js";
 
 const MAX_DROPS = 40, MAX_CRABS = 22, MAX_HEARTS = 18;
 // 蹦出 0.18s、活 1.05s、最后 0.22s 淡掉：12 月 3 日 20:33 她说头一版（0.3/1.6/0.35、间隔 52–92）有迟滞的黏糊感，加密调脆
-const POP = 0.18, CRAB_LIFE = 1.05, CRAB_FADE = 0.22, HEART_LIFE = 0.9;
+const POP = 0.18, CRAB_LIFE = 1.05, CRAB_FADE = 0.3, HEART_LIFE = 0.9;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // 轻重：触控笔有真压力；手指按接触面积估（轻点半径约 12–20，按实约 40）；拿不到就当“轻轻”
@@ -51,12 +51,13 @@ export function createSurface(canvas, opt = {}) {
     const d = { x, y, t: now(), amp };
     if (drops.length < MAX_DROPS) drops.push(d); else { drops[dropHead] = d; dropHead = (dropHead + 1) % MAX_DROPS; }
   }
-  // 一只蟹：脚底站在 (x,y)，带一点歪头和随机朝向；hold 着的不走（“摸摸”的那一只）
-  function emitCrab(x, y, p, pose) {
+  // 一只蟹：脚底站在 (x,y)，带一点歪头和随机朝向；hold 着的不走（“摸摸”的那一只）。
+  // vx、vy：淡出的时候顺着手指滑动的方向抛出去、往下掉（12 月 3 日 20:40 她要的抛落感）
+  function emitCrab(x, y, p, pose, vx, vy) {
     const c = {
       x, y: y + 4, t: now(), pose: pose || pickPose(), size: rand(26, 34) * (0.9 + 0.5 * p),
       tilt: rand(-0.16, 0.16), flip: Math.random() < 0.5 ? -1 : 1, blush: Math.random() < 0.35 ? 1 : 0,
-      blinkAt: now() + rand(0.6, 1.2), hold: false,
+      blinkAt: now() + rand(0.6, 1.2), hold: false, vx: vx || 0, vy: vy || 0,
     };
     if (crabs.length < MAX_CRABS) crabs.push(c); else { crabs[crabHead] = c; crabHead = (crabHead + 1) % MAX_CRABS; }
     return c;
@@ -115,18 +116,23 @@ export function createSurface(canvas, opt = {}) {
         } else if (age < POP) a = Math.min(1, age / POP);
         const mid = age - POP;
         if (mid > 0 && !reduced) { sy *= 1 + 0.02 * Math.sin(mid * 2.6); sx *= 1 - 0.02 * Math.sin(mid * 2.6); }
-        if (!c.hold && age > CRAB_LIFE - CRAB_FADE) { const u = (age - (CRAB_LIFE - CRAB_FADE)) / CRAB_FADE; a = 1 - u; py = -u * 5; }
+        let tx = 0, spin = 0;
+        if (!c.hold && age > CRAB_LIFE - CRAB_FADE) { // 抛落：顺着滑的方向甩出去、重力往下坠，边掉边转、边淡
+          const u = (age - (CRAB_LIFE - CRAB_FADE)) / CRAB_FADE, q = u * CRAB_FADE;
+          a = 1 - u;
+          if (!reduced) { tx = c.vx * q; py = -(c.vy * q + 560 * q * q); spin = (c.vx >= 0 ? 1 : -1) * 2.4 * q; }
+        }
         // 普通眼睛偶尔眨一下
         let blink = 0;
         if (c.pose === "normal" || c.pose === "wink") { const b = t - c.blinkAt; if (b > 0 && b < 0.18) blink = Math.sin((b / 0.18) * Math.PI); else if (b >= 0.18) c.blinkAt = t + rand(1.2, 2.4); }
         const s = (c.size / CRAB_W) * (0.9 + 0.2 * amp);
         ctx.save();
         ctx.globalAlpha = a * (reduced ? 0.85 : 1);
-        ctx.translate(c.x, c.y - py);
+        ctx.translate(c.x + tx, c.y - py);
         // 脚底一小片影子，跟着压扁
         ctx.fillStyle = "rgba(20,14,10,0.16)";
         ctx.beginPath(); ctx.ellipse(0, 1.5, c.size * 0.34 * sx, 3.2, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.rotate(c.tilt);
+        ctx.rotate(c.tilt + spin);
         ctx.scale(s * sx * c.flip, s * sy);
         ctx.translate(-CRAB_W / 2, -CRAB_H);
         drawCrab(ctx, c);
@@ -180,10 +186,12 @@ export function createSurface(canvas, opt = {}) {
     if (effect === "crab") {
       if (Math.hypot(x - f.ex, y - f.ey) > 18) f.moved = true; // 挪开了就不算“按住摸摸”
       if (f.crab && f.crab.hold && !f.moved) { f.crab.x = x; f.crab.y = y + 4; } // “摸摸”的那一只跟着手指蹭
-      // 滑动：走过一小段蹦一只（段长随机，免得排成等距的一排）
+      // 滑动：走过一小段蹦一只（段长随机，免得排成等距的一排）；记下这一刻滑的方向，淡出的时候照它抛
       if (f.moved && Math.hypot(x - f.ex, y - f.ey) > (f.seg || 36)) {
         if (f.crab && f.crab.hold) { f.crab.hold = false; f.crab.t = now() - POP; } // 真滑走了：那只“摸摸”的放下
-        emitCrab(x, y, p); f.ex = x; f.ey = y; f.seg = rand(28, reduced ? 120 : 50);
+        const L = Math.hypot(x - f.ex, y - f.ey), v = Math.min(sp, 1400) * 0.22 + 40;
+        emitCrab(x, y, p, null, ((x - f.ex) / L) * v, ((y - f.ey) / L) * v); // vy 往下为正（屏幕坐标），画的时候连着重力一起往下坠
+        f.ex = x; f.ey = y; f.seg = rand(28, reduced ? 120 : 50);
       }
     }
     if (f.travel > 60) { f.travel = 0; buzz(Math.round(5 + 15 * p)); } // 抚的时候：每走一段轻敲一下（网页没有连续震动）
