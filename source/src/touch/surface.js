@@ -201,7 +201,7 @@ export function createSurface(canvas, opt = {}) {
           f.ex += (dx / L) * seg; f.ey += (dy / L) * seg;
           const lead = Math.min(sp, 1600) * 0.04;
           emitCrab(f.ex + (dx / L) * lead, f.ey + (dy / L) * lead, p, null, (dx / L) * v, (dy / L) * v); // vy 往下为正（屏幕坐标）
-          f.seg = rand(16, reduced ? 100 : 30); n++;
+          f.seg = rand(22, reduced ? 110 : 40); n++; // 间隔 21:59 从 16–30 放宽：她说预判做好以后密度可以下调一点点
         }
       }
     }
