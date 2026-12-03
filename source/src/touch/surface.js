@@ -14,8 +14,9 @@
 import { drawCrab, drawHeart, pickPose, CRAB_W, CRAB_H } from "./crab.js";
 
 const MAX_DROPS = 40, MAX_CRABS = 22, MAX_HEARTS = 18;
-// 蹦出 0.18s、活 1.05s、最后 0.22s 淡掉：12 月 3 日 20:33 她说头一版（0.3/1.6/0.35、间隔 52–92）有迟滞的黏糊感，加密调脆
-const POP = 0.18, CRAB_LIFE = 1.05, CRAB_FADE = 0.3, HEART_LIFE = 0.9;
+// 蹦出 0.15s、活 0.78s（站稳只有半秒就开始抛落）：12 月 3 日 20:33 她说头一版（0.3/1.6/0.35、间隔 52–92）黏糊，
+// 加密调脆；20:48 还说滞留略久，要一笔没划完、早先蹦的就开始淡——又压短了一轮
+const POP = 0.15, CRAB_LIFE = 0.78, CRAB_FADE = 0.28, HEART_LIFE = 0.9;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // 轻重：触控笔有真压力；手指按接触面积估（轻点半径约 12–20，按实约 40）；拿不到就当“轻轻”
