@@ -2,6 +2,7 @@
 //   node 跑：npm run test:unit 里带着
 import { describe, place, weight } from "../src/touch/translate.js";
 import { splitTouch, touchBrief, touchOn, touchEffect, touchMap } from "../src/touch/parts.js";
+import { POSES, pickPose, drawCrab } from "../src/touch/crab.js";
 import { makeTitle, makePreview } from "../src/chat/overview.js";
 import { BODY_TEXT, TEMPLATE_TEXT, MAP_MAX, parseMap, placeIn, describeWith, readMaps, packMaps, putMap, dropMap, mapName, describerOf, emptyMaps } from "../src/touch/maps.js";
 import { touchMapList } from "../src/touch/parts.js";
@@ -48,8 +49,18 @@ ok(makePreview([{ role: "her", kind: "text", text: block }]) === "[触摸]" && m
 
 // ---------- 设置 ----------
 ok(!touchOn({}) && !touchOn({ touch: { on: false } }) && touchOn({ touch: { on: true } }), "开没开");
-ok(touchEffect({}) === "skin" && touchMap({}) === "screen" && touchEffect({ touch: { effect: "ripple" } }) === "ripple" && touchEffect({ touch: { effect: "none" } }) === "none" && touchMap({ touch: { map: "body" } }) === "body", "画面默认皮肤、说法默认屏幕；存了的照存的");
-ok(touchEffect({ touch: { effect: "x" } }) === "skin" && touchMap({ touch: { map: "lower" } }) === "screen", "认不得的值：照默认");
+ok(touchEffect({}) === "ripple" && touchMap({}) === "screen" && touchEffect({ touch: { effect: "crab" } }) === "crab" && touchMap({ touch: { map: "body" } }) === "body", "画面默认水纹、说法默认屏幕；存了的照存的（12 月 3 日起只有水纹、小螃蟹）");
+ok(touchEffect({ touch: { effect: "x" } }) === "ripple" && touchEffect({ touch: { effect: "skin" } }) === "ripple" && touchEffect({ touch: { effect: "none" } }) === "ripple" && touchMap({ touch: { map: "lower" } }) === "screen", "认不得的值（删掉的皮肤、不画也算）：照默认");
+
+// ---- 小螃蟹（crab.js）：表情都画得出来，不往画布外越格 ----
+{
+  const calls = [];
+  const stub = new Proxy({ globalAlpha: 1, canvas: {} }, { get: (t, k) => (k in t ? t[k] : (...a) => calls.push([k, a])), set: (t, k, v) => ((t[k] = v), true) });
+  for (const p of POSES) drawCrab(stub, { pose: p, blush: 1, blink: 0.5 });
+  ok(POSES.length === 9 && calls.some(([k]) => k === "fillRect"), "九种表情都画得出来（方块拼的，画布上直接画）");
+  const bag = new Set(Array.from({ length: 200 }, (_, i) => pickPose(i / 200)));
+  ok([...bag].every((x) => POSES.includes(x) && x !== "love"), "随机蹦出来的表情都在册子上；爱心眼只留给按住不动的“摸摸”");
+}
 
 // ---------- 说法库：自己写的那几套（maps.js） ----------
 const B = parseMap(BODY_TEXT);

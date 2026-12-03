@@ -2,17 +2,20 @@
 // Required Notice: Copyright (c) 2026 sibylsea-hub (https://github.com/sibylsea-hub)
 //
 // 触感空间 · 触摸面：记下每一笔、停手以后翻译、画面上回应一下。
-// 记笔画、估轻重、皮肤那块弹簧、震动的做法照 sibylsea-hub/touch-space 的 web/touch-surface.js（许可证见
+// 记笔画、估轻重、震动的做法照 sibylsea-hub/touch-space 的 web/touch-surface.js（许可证见
 // source/licenses/touch-space-LICENSE.md，只许非商用）。画面是另写的：那边是拿 WebGL 把一张底图扭着变形，
-// 这里盖在真的聊天记录上面，底下的页面扭不了，所以只在一张透明的画布上画光和影：
+// 这里盖在真的聊天记录上面，底下的页面扭不了，只在一张透明的画布上画：
 //   水纹：按下落一滴，滑动时每隔 22 落一滴，每滴一两道圈往外走（150/秒，1.6 秒散完）
-//   皮肤：手指底下陷下去一小团影子，被手指稍微拖着走，松手弹回、晃两下；按久了透一点暖色
-//   不画：什么都不画，只记
+//   小螃蟹：按下原地蹦出来一只瞪圆眼的；滑动时沿着轨迹隔一小段蹦一只，随机表情，落地压扁弹起，
+//     一秒多淡掉；按住不动是“摸摸”，那一只换成爱心眼、脸红，往上飘小爱心，松手才走（见 crab.js）
+//   （皮肤、不画两种 12 月 3 日她定了删掉，只留水纹，另加小螃蟹）
 // 只在有东西在动的时候跑，静下来擦干净、一帧都不画。
 
-const MAX_DROPS = 40, MAX_F = 5;
-const ramp = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const settled = (s) => Math.abs(s.depth) < 0.002 && Math.abs(s.dv) < 0.01 && Math.hypot(s.ox, s.oy) < 0.05 && Math.hypot(s.ovx, s.ovy) < 0.1 && s.warm < 0.01;
+import { drawCrab, drawHeart, pickPose, CRAB_W, CRAB_H } from "./crab.js";
+
+const MAX_DROPS = 40, MAX_CRABS = 14, MAX_HEARTS = 18;
+const POP = 0.3, CRAB_LIFE = 1.6, CRAB_FADE = 0.35, HEART_LIFE = 0.9;
+const rand = (a, b) => a + Math.random() * (b - a);
 
 // 轻重：触控笔有真压力；手指按接触面积估（轻点半径约 12–20，按实约 40）；拿不到就当“轻轻”
 export function pressureOf(e) {
@@ -24,7 +27,7 @@ export function pressureOf(e) {
 // canvas：盖在聊天记录上的那张透明画布（大小由外面的 CSS 定）
 // opt：{ effect, describe(strokes, { w, h }) → 译文（眼下选的那套说法，见 maps.js 的 describerOf）, pause（毫秒；null 是不自动结束）, haptics, onBatch(text, strokes) }
 export function createSurface(canvas, opt = {}) {
-  let effect = opt.effect || "skin", describe = opt.describe;
+  let effect = opt.effect || "ripple", describe = opt.describe;
   const pause = opt.pause === undefined ? 2000 : opt.pause;
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const buzz = (ms) => { if (opt.haptics === false) return; try { navigator.vibrate && navigator.vibrate(ms); } catch (_) {} };
@@ -37,46 +40,52 @@ export function createSurface(canvas, opt = {}) {
     wake();
   }
 
-  // ---------- 画面物理：水纹的滴、皮肤的手指槽（弹簧） ----------
+  // ---------- 画面上的东西：水纹的滴、蹦出来的蟹、飘着的爱心 ----------
   const t0 = performance.now(), now = () => (performance.now() - t0) / 1000;
-  const drops = []; let dropHead = 0; const slots = []; const fingers = new Map();
+  const drops = []; let dropHead = 0;
+  const crabs = []; let crabHead = 0;
+  const hearts = []; let heartHead = 0;
+  const fingers = new Map();
   function emitDrop(x, y, amp) {
     const d = { x, y, t: now(), amp };
     if (drops.length < MAX_DROPS) drops.push(d); else { drops[dropHead] = d; dropHead = (dropHead + 1) % MAX_DROPS; }
   }
-  function newSlot(id, x, y) {
-    let s = slots.find((q) => !q.active && settled(q));
-    if (!s) { if (slots.length < MAX_F) { s = { depth: 0, dv: 0, warm: 0 }; slots.push(s); } else s = slots.reduce((a, b) => (a.downAt < b.downAt ? a : b)); }
-    Object.assign(s, { id, active: true, downAt: now(), fx: x, fy: y, cx: x, cy: y, gx: x, gy: y, gvx: 0, gvy: 0, ox: 0, oy: 0, ovx: 0, ovy: 0, hold: 0 });
-    return s;
+  // 一只蟹：脚底站在 (x,y)，带一点歪头和随机朝向；hold 着的不走（“摸摸”的那一只）
+  function emitCrab(x, y, p, pose) {
+    const c = {
+      x, y: y + 4, t: now(), pose: pose || pickPose(), size: rand(26, 34) * (0.9 + 0.5 * p),
+      tilt: rand(-0.16, 0.16), flip: Math.random() < 0.5 ? -1 : 1, blush: Math.random() < 0.35 ? 1 : 0,
+      blinkAt: now() + rand(0.6, 1.2), hold: false,
+    };
+    if (crabs.length < MAX_CRABS) crabs.push(c); else { crabs[crabHead] = c; crabHead = (crabHead + 1) % MAX_CRABS; }
+    return c;
   }
-  function stepSlot(s, h) {
-    if (s.active) s.hold += h;
-    const hr = ramp(s.hold, 0.35, 2.6);
-    if (s.active) {
-      s.cx = s.fx; s.cy = s.fy;
-      const k = 40, c = 2 * Math.sqrt(k); // 皮肤被手指黏着拖
-      s.gvx += (k * (s.fx - s.gx) - c * s.gvx) * h; s.gvy += (k * (s.fy - s.gy) - c * s.gvy) * h; s.gx += s.gvx * h; s.gy += s.gvy * h;
-      const dx = s.fx - s.gx, dy = s.fy - s.gy, L = Math.hypot(dx, dy), M = 24, f = L > 0 ? (M * Math.tanh(L / M)) / L : 0;
-      s.ox = dx * f; s.oy = dy * f; s.ovx = s.ovy = 0; s.warm += (hr - s.warm) * Math.min(1, h * 1.5);
-    } else {
-      const k = 110, c = 7; // 松手：欠阻尼弹回、晃两下
-      s.ovx += (-k * s.ox - c * s.ovx) * h; s.ovy += (-k * s.oy - c * s.ovy) * h; s.ox += s.ovx * h; s.oy += s.ovy * h;
-      s.warm -= s.warm * Math.min(1, h * 0.45);
-    }
-    const target = s.active ? 0.55 + 0.45 * hr : 0;
-    s.dv += (220 * (target - s.depth) - 15 * s.dv) * h; s.depth += s.dv * h;
+  function emitHeart(x, y) {
+    const h = { x: x + rand(-14, 14), y, t: now(), drift: rand(-8, 8), cell: rand(1.8, 2.6) };
+    if (hearts.length < MAX_HEARTS) hearts.push(h); else { hearts[heartHead] = h; heartHead = (heartHead + 1) % MAX_HEARTS; }
   }
+  const crabAlive = (c, t) => c.hold || t - c.t < CRAB_LIFE;
 
   // ---------- 画 ----------
   let running = false, last = 0;
-  const busy = () => fingers.size > 0 || (effect === "ripple" ? drops.some((d) => now() - d.t < 1.6) : effect === "skin" ? slots.some((s) => s.active || !settled(s)) : false);
+  const busy = () => {
+    if (fingers.size > 0) return true;
+    const t = now();
+    if (effect === "ripple") return drops.some((d) => t - d.t < 1.6);
+    if (effect === "crab") return crabs.some((c) => crabAlive(c, t)) || hearts.some((h) => t - h.t < HEART_LIFE);
+    return false;
+  };
   function wake() { if (!running && alive) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
   function frame(ts) {
     if (!alive) { running = false; return; }
-    const dt = Math.min((ts - last) / 1000, 1 / 20); last = ts;
-    const steps = Math.max(1, Math.round(dt * 240));
-    if (effect === "skin") for (let i = 0; i < steps; i++) for (const s of slots) stepSlot(s, dt / steps);
+    last = ts;
+    // “摸摸”的那一只：按住的时候每隔一会儿飘一颗爱心
+    if (effect === "crab") for (const f of fingers.values()) {
+      if (f.crab && f.crab.hold && now() - (f.lastHeart || 0) > 0.45) { f.lastHeart = now(); emitHeart(f.crab.x, f.crab.y - f.crab.size * 0.9); }
+      else if (f.crab && !f.crab.hold && !f.moved && now() - f.downT > 0.55) { // 按住没动：这一只变成“摸摸”
+        f.crab.hold = true; f.crab.pose = "love"; f.crab.blush = 1; f.lastHeart = 0;
+      }
+    }
     draw();
     if (busy()) requestAnimationFrame(frame); else { running = false; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); }
   }
@@ -94,16 +103,41 @@ export function createSurface(canvas, opt = {}) {
           ctx.lineWidth = 1.2; ctx.strokeStyle = `rgba(20,28,40,${0.2 * a})`; ctx.beginPath(); ctx.arc(d.x, d.y, r + 2.4, 0, Math.PI * 2); ctx.stroke();
         }
       }
-    } else if (effect === "skin") {
-      for (const s of slots) {
-        if (s.depth <= 0.003 && s.warm < 0.01) continue;
-        const dep = Math.max(0, s.depth) * amp, x = s.cx - s.ox * 0.5, y = s.cy - s.oy * 0.5, R = 30 + 8 * dep;
-        // 陷下去的一团：光从左上来，凹坑里左上暗、右下的沿亮
-        let g = ctx.createRadialGradient(x - R * 0.18, y - R * 0.22, 0, x, y, R);
-        g.addColorStop(0, `rgba(10,14,22,${0.26 * dep})`); g.addColorStop(0.6, `rgba(10,14,22,${0.1 * dep})`); g.addColorStop(1, "rgba(10,14,22,0)");
-        ctx.fillStyle = g; ctx.fillRect(x - R, y - R, R * 2, R * 2);
-        ctx.lineWidth = 2.4; ctx.strokeStyle = `rgba(255,255,255,${0.3 * dep})`; ctx.beginPath(); ctx.arc(x, y, R * 0.86, Math.PI * 0.05, Math.PI * 0.72); ctx.stroke();
-        if (s.warm > 0.01) { g = ctx.createRadialGradient(x, y, 0, x, y, R * 1.25); g.addColorStop(0, `rgba(233,165,143,${0.3 * s.warm * amp})`); g.addColorStop(1, "rgba(233,165,143,0)"); ctx.fillStyle = g; ctx.fillRect(x - R * 1.3, y - R * 1.3, R * 2.6, R * 2.6); }
+    } else if (effect === "crab") {
+      for (const c of crabs) {
+        const age = t - c.t; if (age < 0 || !crabAlive(c, t)) continue;
+        let a = 1, py = 0, sx = 1, sy = 1;
+        if (age < POP && !reduced) { // 蹦出来：从脚底冒头，压扁一下再弹起
+          const k = age / POP, u = k - 1;
+          const f = 1 + 2.7 * u * u * u + 1.7 * u * u;
+          sy = Math.max(0.05, f); sx = 0.7 + 0.3 * k + (1 - k) * 0.45; py = (1 - k) * 3;
+        } else if (age < POP) a = Math.min(1, age / POP);
+        const mid = age - POP;
+        if (mid > 0 && !reduced) { sy *= 1 + 0.02 * Math.sin(mid * 2.6); sx *= 1 - 0.02 * Math.sin(mid * 2.6); }
+        if (!c.hold && age > CRAB_LIFE - CRAB_FADE) { const u = (age - (CRAB_LIFE - CRAB_FADE)) / CRAB_FADE; a = 1 - u; py = -u * 5; }
+        // 普通眼睛偶尔眨一下
+        let blink = 0;
+        if (c.pose === "normal" || c.pose === "wink") { const b = t - c.blinkAt; if (b > 0 && b < 0.18) blink = Math.sin((b / 0.18) * Math.PI); else if (b >= 0.18) c.blinkAt = t + rand(1.2, 2.4); }
+        const s = (c.size / CRAB_W) * (0.9 + 0.2 * amp);
+        ctx.save();
+        ctx.globalAlpha = a * (reduced ? 0.85 : 1);
+        ctx.translate(c.x, c.y - py);
+        // 脚底一小片影子，跟着压扁
+        ctx.fillStyle = "rgba(20,14,10,0.16)";
+        ctx.beginPath(); ctx.ellipse(0, 1.5, c.size * 0.34 * sx, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.rotate(c.tilt);
+        ctx.scale(s * sx * c.flip, s * sy);
+        ctx.translate(-CRAB_W / 2, -CRAB_H);
+        drawCrab(ctx, c);
+        ctx.restore();
+      }
+      for (const h of hearts) {
+        const age = t - h.t; if (age < 0 || age > HEART_LIFE) continue;
+        const u = age / HEART_LIFE;
+        ctx.save();
+        ctx.globalAlpha = (1 - u) * amp;
+        drawHeart(ctx, h.x + h.drift * u, h.y - 30 * u, h.cell * (0.7 + 0.4 * u));
+        ctx.restore();
       }
     }
   }
@@ -127,9 +161,10 @@ export function createSurface(canvas, opt = {}) {
     const [x, y] = at(e), p = pressureOf(e), t = e.timeStamp / 1000;
     const stroke = { samples: [{ x, y, t, p }], start: t, end: t, ended: false };
     strokes.push(stroke);
-    const f = { stroke, lx: x, ly: y, lt: now(), ex: x, ey: y, travel: 0 };
+    const f = { stroke, lx: x, ly: y, lt: now(), ex: x, ey: y, travel: 0, downT: now(), moved: false };
     fingers.set(e.pointerId, f);
-    if (effect === "ripple") emitDrop(x, y, 1); else if (effect === "skin") f.slot = newSlot(e.pointerId, x, y);
+    if (effect === "ripple") emitDrop(x, y, 1);
+    else if (effect === "crab") f.crab = emitCrab(x, y, p, "wide"); // 点一下：原地蹦一只瞪圆眼的
     buzz(Math.round(8 + 25 * p)); // 按下那一下：越重越长
     wake();
   };
@@ -141,14 +176,22 @@ export function createSurface(canvas, opt = {}) {
     const lastS = f.stroke.samples[f.stroke.samples.length - 1];
     if (Math.hypot(x - lastS.x, y - lastS.y) >= 1.5) { f.stroke.samples.push({ x, y, t: e.timeStamp / 1000, p }); f.stroke.end = e.timeStamp / 1000; }
     if (effect === "ripple" && Math.hypot(x - f.ex, y - f.ey) > 22) { emitDrop(x, y, 0.35 + Math.min(sp / 2200, 0.5)); f.ex = x; f.ey = y; }
-    if (effect === "skin" && f.slot && f.slot.id === e.pointerId) { f.slot.fx = x; f.slot.fy = y; }
+    if (effect === "crab") {
+      if (Math.hypot(x - f.ex, y - f.ey) > 18) f.moved = true; // 挪开了就不算“按住摸摸”
+      if (f.crab && f.crab.hold && !f.moved) { f.crab.x = x; f.crab.y = y + 4; } // “摸摸”的那一只跟着手指蹭
+      // 滑动：走过一小段蹦一只（段长随机，免得排成等距的一排）
+      if (f.moved && Math.hypot(x - f.ex, y - f.ey) > (f.seg || 64)) {
+        if (f.crab && f.crab.hold) { f.crab.hold = false; f.crab.t = now() - POP; } // 真滑走了：那只“摸摸”的放下
+        emitCrab(x, y, p); f.ex = x; f.ey = y; f.seg = rand(52, reduced ? 140 : 92);
+      }
+    }
     if (f.travel > 60) { f.travel = 0; buzz(Math.round(5 + 15 * p)); } // 抚的时候：每走一段轻敲一下（网页没有连续震动）
     wake();
   };
   const up = (e) => {
     const f = fingers.get(e.pointerId); if (!f) return;
     f.stroke.end = e.timeStamp / 1000; f.stroke.ended = true;
-    if (f.slot && f.slot.id === e.pointerId) f.slot.active = false;
+    if (f.crab && f.crab.hold) { f.crab.hold = false; f.crab.t = now() - POP; } // 松手：爱心眼那只再留一会儿，然后自己走
     fingers.delete(e.pointerId);
     if (!fingers.size && pause != null) timer = setTimeout(() => flush(), pause);
     wake();
@@ -161,7 +204,7 @@ export function createSurface(canvas, opt = {}) {
   resize();
 
   return {
-    setEffect(e) { effect = e; drops.length = 0; dropHead = 0; slots.length = 0; wake(); },
+    setEffect(e) { effect = e; drops.length = 0; dropHead = 0; crabs.length = 0; crabHead = 0; hearts.length = 0; heartHead = 0; wake(); },
     setDescribe(fn) { describe = fn; },
     flush,
     destroy() {

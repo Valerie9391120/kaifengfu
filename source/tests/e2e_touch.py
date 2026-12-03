@@ -1,9 +1,9 @@
 # 触感空间（设置里的开关，见 src/touch/）的端到端测试。真的浏览器、假 Supabase，一台“手机”：
-#   “头像与设置”里那一块：关着只有名字和开关；开了底下两样（画面：水纹/皮肤/不画；把屏幕当成：屏幕/上半身）；
+#   “头像与设置”里那一块：关着只有名字和开关；开了底下两样（画面：水纹/小螃蟹；把屏幕当成：屏幕/上半身）；
 #   开着：聊天记录上盖一层，正好盖住聊天记录那一片，顶栏、输入框不盖；手指在上面划，聊天记录不跟着滚；
 #   点一下、划一道，停手两秒：这一批自己发出去（她那一句开头是 <touch …>），他马上回；寄给他的话里带着这一段；
 #   气泡里折成一小粒“几笔”，点开是译文（括号里那一行不摆）；历史对话那一行写“[触摸]”；
-#   画面：水纹、皮肤画得出东西，“不画”一个像素都不画；
+#   画面：水纹、小螃蟹都画得出东西（皮肤、不画 12 月 3 日删掉了）；
 #   开着的时候照样能打字发话（手上攒着的那一批排在她的话前面）；那一层上不摆按钮，去设置里关：那一层没了。
 #   说法库：新写一套（空模板）存下、设置里多一粒、用它摸出来的话照它的句式；改坏了说第几行；导入文件；复制上半身；删了在用的那一套就回到屏幕。
 # 先在 source/ 里 npm run build:test，起好假 Supabase（8787）和测试网页（8080，用 tests/serve.py 起），再：python3 tests/e2e_touch.py
@@ -41,9 +41,9 @@ with sync_playwright() as p:
         ok(page.locator(".kfs-touch").count() == 0, "关着的时候聊天记录上什么都不盖")
         sw.click(); time.sleep(0.4)
         txt = sec.inner_text()
-        ok(sec.get_attribute("data-on") == "yes" and all(w in txt for w in ["画面", "水纹", "皮肤", "不画", "把屏幕当成", "屏幕", "上半身"]), "开了：底下两样，画面三种、说法两套")
+        ok(sec.get_attribute("data-on") == "yes" and all(w in txt for w in ["画面", "水纹", "小螃蟹", "把屏幕当成", "屏幕", "上半身"]) and "皮肤" not in txt and "不画" not in txt, "开了：底下两样，画面两种（皮肤、不画没了）、说法两套")
         st = settings(page).get("touch") or {}
-        ok(st.get("on") is True and st.get("effect") == "skin" and st.get("map") == "screen", f"存进设置里：开着，默认皮肤、屏幕（{st}）")
+        ok(st.get("on") is True and st.get("effect") == "ripple" and st.get("map") == "screen", f"存进设置里：开着，默认水纹、屏幕（{st}）")
         pick(page, "触感空间的说法", "上半身")
         ok((settings(page).get("touch") or {}).get("map") == "body", "换成上半身：存下了")
         shot(page, "1_设置")
@@ -65,7 +65,7 @@ with sync_playwright() as p:
         time.sleep(0.8)
         page.mouse.move(x0 + w * 0.2, y0 + h * 0.56); page.mouse.down()
         for i in range(1, 13): page.mouse.move(x0 + w * (0.2 + 0.6 * i / 12), y0 + h * 0.56); time.sleep(0.03)
-        ok(page.evaluate(INK) > 200, "皮肤：手指底下画出了一团")
+        ok(page.evaluate(INK) > 200, "默认的水纹：手指划过起了圈")
         page.mouse.up()
         ok(page.evaluate("document.querySelector('.kfs-chat-scroll').scrollTop") == top0, "手指在上面划：聊天记录不跟着滚")
         ok(len(chat_of(page)[1]) == 2, "停手还不到两秒：先不发")
@@ -99,7 +99,7 @@ with sync_playwright() as p:
         page.mouse.wheel(0, 600); time.sleep(0.3)
         ok(True, "关掉以后聊天记录照常（滚得动）")
 
-        # ---------- 画面：水纹画得出东西，“不画”一个像素都不画 ----------
+        # ---------- 画面：水纹、小螃蟹都画得出东西 ----------
         open_panel(page); page.locator(".kfs-touch-set").scroll_into_view_if_needed()
         page.get_by_role("switch", name="触感空间").click(); time.sleep(0.3)
         pick(page, "触感空间的画面", "水纹"); pick(page, "触感空间的说法", "屏幕")
@@ -121,15 +121,16 @@ with sync_playwright() as p:
         ok("1 笔" in row_text and "摸到了吗" in row_text and "<touch" not in row_text, "那一句的气泡：一小粒“1 笔”，底下是她打的字")
         page.get_by_text("第二条").nth(2).wait_for(timeout=25000); time.sleep(1.5)
         open_panel(page); page.locator(".kfs-touch-set").scroll_into_view_if_needed()
-        pick(page, "触感空间的画面", "不画")
+        pick(page, "触感空间的画面", "小螃蟹")
         close_panel(page); page.locator(".kfs-touch").wait_for(timeout=5000); time.sleep(0.3)
         page.mouse.move(x0 + w * 0.3, y0 + h * 0.4); page.mouse.down(); time.sleep(0.2)
-        page.mouse.move(x0 + w * 0.6, y0 + h * 0.5, steps=6); time.sleep(0.1)
-        ok(page.evaluate(INK) == 0, "不画：一个像素都不画")
+        page.mouse.move(x0 + w * 0.6, y0 + h * 0.5, steps=6); time.sleep(0.15)
+        ok(page.evaluate(INK) > 200, "小螃蟹：沿着手指蹦出来了")
         page.mouse.up()
         page.locator(".kfs-touch-chip").nth(2).wait_for(timeout=6000)
         shot(page, "5_一起发")
-        ok(True, "不画也照记照发")
+        time.sleep(2.2)
+        ok(page.evaluate(INK) == 0, "小螃蟹也照记照发；过一会儿都走干净了，画布擦干净")
         time.sleep(3.0)
 
         # ---------- 说法库：自己写、导入、改、删 ----------
@@ -169,7 +170,7 @@ with sync_playwright() as p:
         page.get_by_role("button", name="关闭").click(); time.sleep(0.5)   # 关掉说法库：回到“头像与设置”
         page.locator(".kfs-touch-set").scroll_into_view_if_needed()
         ok(chips() == ["屏幕", "上半身", "后背", "面对面", "说法库 ›"] and page.locator(".kfs-touch-map button[aria-pressed=true]").inner_text().strip() == "面对面", f"关掉说法库回到设置：那一行多了两粒，亮着的是“面对面”（{chips()}）")
-        pick(page, "触感空间的画面", "皮肤")
+        pick(page, "触感空间的画面", "小螃蟹")
         close_panel(page); page.locator(".kfs-touch").wait_for(timeout=5000); time.sleep(0.3)
         page.mouse.move(x0 + w * 0.5, y0 + h * 0.17); page.mouse.down(); time.sleep(0.08); page.mouse.up()
         page.locator(".kfs-touch-chip").nth(3).wait_for(timeout=6000)
