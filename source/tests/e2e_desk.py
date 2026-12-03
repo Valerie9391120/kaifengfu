@@ -345,7 +345,7 @@ def run(browser):
         def dibao_ready():
             nonlocal_fr = next((f for f in pg.frames if "/assets/dibao-" in (f.url or "")), None)
             return nonlocal_fr if nonlocal_fr and nonlocal_fr.evaluate("!!(window.__dibao && window.__dibao.ready)") else None
-        poll(lambda: dibao_ready() is not None, 15)
+        poll(lambda: dibao_ready() is not None, 40)  # 软件画的书案跑着，邸报那一页（等字体、排版）起来得慢
         dfr = dibao_ready()
         top = pg.evaluate("(() => { const d = document.querySelector('.kfs-desk .kfs-dibao').getBoundingClientRect(); return document.elementFromPoint(d.width / 2, d.height / 2).tagName; })()")
         ok(dfr is not None and top == "IFRAME" and pg.evaluate("!!document.elementFromPoint(196, 426).closest('.kfs-dibao')"), f"邸报那一页起来了，压在书案上面（{top}）")
