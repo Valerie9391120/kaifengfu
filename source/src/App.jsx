@@ -421,8 +421,6 @@ export default function App({ account = {} }) {
     askViewRef.current = v;
     setAskViewState(v);
   };
-  const [dictating, setDictating] = useState(false);
-  const recRef = useRef(null);
   // 正在打电话（见 call/ 和开发说明“通话”那一节）：call 是通话页上摆的样子；callRef 里还有听写、念、放声音的那几样
   const [call, setCall] = useState(null);
   const callRef = useRef(null);
@@ -435,7 +433,6 @@ export default function App({ account = {} }) {
   const [ring, setRing] = useState(null); // 他打来的电话正在响（见 call/incoming.js）
   const ringRef = useRef(null);
   const [seenTick, setSeenTick] = useState(0); // 她回到眼前一回加一（他打来的电话等她在眼前再认）
-  const dictBaseRef = useRef("");
   // 他的语音条（见 voice.js、speaker.js）：每一条眼下的样子（念着、念好了、念不成…）、正在放的是哪一条、转过文字的那几条
   const [voices, setVoices] = useState({});
   const voicesRef = useRef({});
@@ -3077,7 +3074,6 @@ export default function App({ account = {} }) {
       return;
     }
     if (!t && !attach.length) return;
-    if (dictating && recRef.current) recRef.current.stop();
     const items = [];
     if (attach.length) {
       const add = {};
@@ -3171,55 +3167,9 @@ export default function App({ account = {} }) {
     setToast("已下载");
   };
 
-  // ---- 语音：说话转成字 ----
-  const MIC_FALLBACK = "这里开不了麦。先用键盘上的话筒听写，效果一样；部署到Safari之后这两个按钮就能用了。";
-  const startRec = (onText, onEnd) => {
-    const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
-    if (!SR) {
-      setVoiceNote(MIC_FALLBACK);
-      return null;
-    }
-    try {
-      const rec = new SR();
-      rec.lang = "zh-CN";
-      rec.continuous = true;
-      rec.interimResults = true;
-      rec.onresult = (ev) => {
-        let txt = "";
-        for (let i = 0; i < ev.results.length; i++) txt += ev.results[i][0].transcript;
-        onText(txt);
-      };
-      rec.onerror = (ev) => {
-        if (["not-allowed", "service-not-allowed", "audio-capture"].includes(ev.error)) setVoiceNote(MIC_FALLBACK);
-      };
-      rec.onend = () => onEnd && onEnd();
-      rec.start();
-      return rec;
-    } catch (x) {
-      setVoiceNote(MIC_FALLBACK);
-      return null;
-    }
-  };
-
-  // 话筒：听写进输入框
-  const toggleDictation = () => {
-    if (dictating) {
-      if (recRef.current) recRef.current.stop();
-      return;
-    }
-    dictBaseRef.current = input;
-    const rec = startRec(
-      (txt) => setInput(dictBaseRef.current + txt),
-      () => {
-        setDictating(false);
-        recRef.current = null;
-      }
-    );
-    if (rec) {
-      recRef.current = rec;
-      setDictating(true);
-    }
-  };
+  // 手手键：对话页右下角开关触感空间（12 月 4 日 05:50 她要的；原来这儿是听写的话筒，她从来不用，连着那套听写一起拿掉了。
+  // 通话那头听她说的是 call/mic.js 自己的，不走这儿）。开关之外的（画面、说法）照旧去“头像与设置”里挑
+  const toggleTouch = () => updateSettings({ touch: { on: !touchOn(settings), effect: touchEffect(settings), map: touchMap(settings, touchLib) } });
 
   // ---- 打电话（卿卿 10 月 14 日要的，见 call/ 和开发说明“通话”那一节） ----
   // 右下角的声波键原来是“发一条语音”（她那头其实是听写，跟系统自带的语音转文字没两样），她说直接改成通话。
@@ -3637,7 +3587,6 @@ export default function App({ account = {} }) {
   // him：他打来、她接了的那一通（见 call/incoming.js 和下面的 answerRing）：{ callOf 他打电话的那一条, segs 接起来他先说的几段, pre 响铃的时候先念好的 }
   const startCall = (him = null) => {
     if (callRef.current) return;
-    if (dictating && recRef.current) recRef.current.stop();
     // 放他声音的（见 call/play.js）：在她点的这一下里开起来（iPhone 要这一下）；告诉 iPhone 这一通是又放又录的；
     // 用 Web Audio 放，不用 <audio>（<audio> 放过一回，iPhone 上下一回开听写就听不见了，她 12:50 碰上的）
     const audio = createCallAudio(window, silentMp3(3));
@@ -3984,7 +3933,6 @@ export default function App({ account = {} }) {
   };
   const startRing = (msg, item, left) => {
     if (echoRef.current) closeEcho();
-    if (dictating && recRef.current) recRef.current.stop();
     stopVoice(); // 正放着的语音条停下
     const r = { msgId: msg.id, chat: chatIdRef.current, segs: segmentsOfReply([item]), pre: new Map(), timer: null };
     ringRef.current = r;
@@ -4787,12 +4735,12 @@ export default function App({ account = {} }) {
   }, [voiceNote]);
 
   // 输入框一行还是两行（卿卿 10 月 17 日要的：打字的时候输入框加键盘占得太多）。
-  // 键盘开着（输入框有焦点）或者表情包面板开着：一行，左边加号，中间打字，右边笑脸和发送（听写开着的时候留着听写）；
-  // 都收下去：照原来两行，上面打字，下面加号、笑脸、模型……听写、发送。
+  // 键盘开着（输入框有焦点）或者表情包面板开着：一行，左边加号，中间打字，右边笑脸和发送；
+  // 都收下去：照原来两行，上面打字，下面加号、笑脸、模型……手手（开关触感空间）、发送。
   // 打字的框一直是同一个（摆在一张格子里换格子，不换地方）：换来换去焦点不丢、键盘不收
   const compact = taFocus || memePanel;
   const composeSlots = compact
-    ? [!editing && "plus", "ta", !editing && "smile", dictating && "mic", "key"].filter(Boolean)
+    ? [!editing && "plus", "ta", !editing && "smile", "key"].filter(Boolean)
     : [!editing && "plus", !editing && "smile", "model", "gap", "mic", "key"].filter(Boolean);
   const composeCols = composeSlots.map((k) => (k === "ta" || k === "gap" ? "minmax(0, 1fr)" : "auto")).join(" ");
   const composeAreas = compact ? `"${composeSlots.join(" ")}"` : `"${composeSlots.map(() => "ta").join(" ")}" "${composeSlots.join(" ")}"`;
@@ -6330,7 +6278,7 @@ export default function App({ account = {} }) {
           </div>
           {/* 他自己醒（狐宇宙，卿卿 10 月 20 日要的，见 fox.js、panels/FoxSection.jsx）：跟“他写心里话”放在一处，都是他的事 */}
           <FoxSection settings={settings} onChange={updateSettings} state={foxState} canKnock={knockList().length > 0} now={now.getTime()} />
-          {/* 触感空间（见 touch/parts.js、panels/TouchSection.jsx）：开关就是入口，对话页上不另添按钮 */}
+          {/* 触感空间（见 touch/parts.js、panels/TouchSection.jsx）；对话页右下角另有一颗手手键只管开关（12 月 4 日加的） */}
           <TouchSection settings={settings} onChange={updateSettings} lib={touchLib} onLib={() => setSheet("touchmaps")} />
           <div style={{ height: 1, background: HAIR, margin: "22px 0 18px" }} />
           <div style={{ fontSize: 12, color: T.inkSoft, marginBottom: 8 }}>主题色</div>
@@ -7173,7 +7121,7 @@ export default function App({ account = {} }) {
                 className="kfs-field block w-full"
                 value={input}
                 rows={1}
-                placeholder={dictating ? "正在听你说…" : "说话，我听着"}
+                placeholder="说话，我听着"
                 onFocus={() => {
                   setTaFocus(true);
                   if (memePanel) memesToKeyboard();
@@ -7243,10 +7191,10 @@ export default function App({ account = {} }) {
                     <Icon name="chevD" size={14} />
                   </button>
                 )}
-                {(!compact || dictating) && (
+                {!compact && (
                   <span style={{ gridArea: "mic", display: "flex" }}>
-                    <RoundBtn onClick={toggleDictation} label="听写" active={dictating}>
-                      <Icon name="mic" size={19} />
+                    <RoundBtn onClick={toggleTouch} label={touchOn(settings) ? "关掉触感空间" : "打开触感空间"} active={touchOn(settings)}>
+                      <Icon name="hand" size={19} />
                     </RoundBtn>
                   </span>
                 )}

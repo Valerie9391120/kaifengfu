@@ -214,6 +214,16 @@ with sync_playwright() as p:
         ok(page.evaluate(INK) == 0, "狐狐也走干净，画布擦干净")
         open_panel(page); page.locator(".kfs-touch-set").scroll_into_view_if_needed()
         close_panel(page)
+
+        # ---------- 对话页右下角的手手键：只管开关（12 月 4 日加的；原来那颗听写话筒拿掉了） ----------
+        ok(page.get_by_role("button", name="关掉触感空间").count() == 1 and page.get_by_role("button", name="听写").count() == 0, "右下角是手手键（亮着），听写的话筒没了")
+        page.get_by_role("button", name="关掉触感空间").click(); time.sleep(0.6)
+        st = settings(page).get("touch") or {}
+        ok(page.locator(".kfs-touch").count() == 0 and st.get("on") is False and page.get_by_role("button", name="打开触感空间").count() == 1, f"点一下：关了，那层收了，键暗下来（{st}）")
+        page.get_by_role("button", name="打开触感空间").click(); time.sleep(0.6)
+        st = settings(page).get("touch") or {}
+        ok(page.locator(".kfs-touch").count() == 1 and st.get("on") is True and st.get("effect") == "fox" and st.get("map") == "body", f"再点一下：开回来，画面、说法都没被动（{st}）")
+        shot(page, "9_手手键")
         ok(not errors, f"页面没报错（{errors[:2]}）")
     finally:
         browser.close()
