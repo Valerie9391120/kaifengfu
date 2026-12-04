@@ -1,4 +1,4 @@
-// 触感空间的说法库（见 parts.js）：“把屏幕当成什么”除了内置的屏幕、上半身两套，还能自己写、导入、改。
+// 触感空间的说法库（见 parts.js）：“把屏幕当成什么”除了内置的上半身（屏幕那一套 12 月 4 日删了），还能自己写、导入、改。
 // 自己写的说法存在她手机上，跟着云端走（云端只见乱码）；仓库是公开的，这里只有格式、内置上半身那一套的写法、一份空模板。
 // 存在 kfs2:touch:maps 一条里：{ v: 1, maps: [{ id, text }] }，text 就是下面这种一行一行的字（名字写在里头）。
 //
@@ -326,8 +326,8 @@ export const dropMap = (lib, id) => ({ v: 1, maps: lib.maps.filter((m) => m.id !
 
 // 眼下选的是哪一套（设置里记的那个名字）→ 翻译用的那个函数。自己写的那套没了、写坏了：照屏幕那一套
 export function describerOf(mapId, lib) {
-  if (mapId === "screen" || mapId === "body") return (strokes, f) => describe(strokes, f, mapId);
+  if (mapId === "body") return (strokes, f) => describe(strokes, f, mapId);
   const m = ((lib && lib.maps) || []).find((x) => x.id === mapId);
   const r = m ? parseMap(m.text) : null;
-  return r && r.ok ? (strokes, f) => describeWith(r.def, strokes, f) : (strokes, f) => describe(strokes, f, "screen");
+  return r && r.ok ? (strokes, f) => describeWith(r.def, strokes, f) : (strokes, f) => describe(strokes, f, "body");
 }

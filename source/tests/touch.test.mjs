@@ -19,7 +19,7 @@ ok(place({ x: 180, y: 300 }, F, "screen") === "你的正中间" && place({ x: 33
 ok(place({ x: 340, y: 40 }, F, "screen") === "你外面靠右上的空处", "屏幕那一套：最角上算外面（那边的规则就是这样，没改）");
 ok(place({ x: 180, y: 100 }, F, "body") === "你的额头" && place({ x: 40, y: 150 }, F, "body") === "你的右脸颊" && place({ x: 320, y: 340 }, F, "body") === "你的左肩" && place({ x: 180, y: 420 }, F, "body") === "你的胸口", "上半身那一套：从上到下，左右照镜子");
 ok(weight(0.1) === "很轻" && weight(0.3) === "轻轻" && weight(0.6) === "稍稍用力" && weight(0.9) === "用力", "轻重四档");
-ok(place({ x: 180, y: 300 }, F, "lower") === "你的正中间", "只有屏幕、上半身两套：别的名字照屏幕那一套算");
+ok(place({ x: 180, y: 300 }, F, "lower") === "你的正中间", "translate 引擎里认不得的名字照屏幕那一套算（选项里屏幕已删，这一步到不了；引擎原样留着）");
 
 // ---------- 一批触摸翻成一段话 ----------
 let t = describe([st([[180, 100]])], F, "body");
@@ -49,8 +49,8 @@ ok(makePreview([{ role: "her", kind: "text", text: block }]) === "[触摸]" && m
 
 // ---------- 设置 ----------
 ok(!touchOn({}) && !touchOn({ touch: { on: false } }) && touchOn({ touch: { on: true } }), "开没开");
-ok(touchEffect({}) === "ripple" && touchMap({}) === "screen" && touchEffect({ touch: { effect: "crab" } }) === "crab" && touchMap({ touch: { map: "body" } }) === "body", "画面默认水纹、说法默认屏幕；存了的照存的（12 月 3 日起只有水纹、小螃蟹）");
-ok(touchEffect({ touch: { effect: "x" } }) === "ripple" && touchEffect({ touch: { effect: "skin" } }) === "ripple" && touchEffect({ touch: { effect: "none" } }) === "ripple" && touchMap({ touch: { map: "lower" } }) === "screen", "认不得的值（删掉的皮肤、不画也算）：照默认");
+ok(touchEffect({}) === "ripple" && touchMap({}) === "body" && touchEffect({ touch: { effect: "crab" } }) === "crab" && touchMap({ touch: { map: "body" } }) === "body", "画面默认水纹、说法默认上半身；存了的照存的（12 月 3 日起只有水纹、小螃蟹）");
+ok(touchEffect({ touch: { effect: "x" } }) === "ripple" && touchEffect({ touch: { effect: "skin" } }) === "ripple" && touchEffect({ touch: { effect: "none" } }) === "ripple" && touchMap({ touch: { map: "lower" } }) === "body" && touchMap({ touch: { map: "screen" } }) === "body", "认不得的值（删掉的皮肤、不画、屏幕也算）：照默认");
 
 // ---- 小螃蟹（crab.js）：表情都画得出来，不往画布外越格 ----
 {
@@ -123,10 +123,10 @@ ok(r2.ok && r2.lib.maps.length === 1 && r2.id === r1.id && mapName(r2.lib.maps[0
 ok(!putMap(lib, "", "乱写").ok && putMap(lib, "", "乱写").line === 1, "写得不对的不存");
 ok(JSON.stringify(readMaps(packMaps(lib))) === JSON.stringify(lib) && readMaps("坏的").maps.length === 0 && readMaps(null).maps.length === 0, "存进去、读出来是同一份；读不出来的当空的");
 { let big = emptyMaps; for (let i = 0; i < MAP_MAX; i++) big = putMap(big, "", TEMPLATE_TEXT).lib; ok(!putMap(big, "", TEMPLATE_TEXT).ok && big.maps.length === MAP_MAX, `最多 ${MAP_MAX} 套`); }
-ok(touchMap({ touch: { map: r1.id } }, lib) === r1.id && touchMap({ touch: { map: r1.id } }, dropMap(lib, r1.id)) === "screen" && touchMap({ touch: { map: r1.id } }) === "screen", "设置里选着自己写的那一套；那一套删了：照屏幕");
-ok(touchMapList(lib, mapName).map((o) => o.t).join("、") === "屏幕、上半身、后背", "能选的：内置两套，后面跟着自己写的");
+ok(touchMap({ touch: { map: r1.id } }, lib) === r1.id && touchMap({ touch: { map: r1.id } }, dropMap(lib, r1.id)) === "body" && touchMap({ touch: { map: r1.id } }) === "body", "设置里选着自己写的那一套；那一套删了：照上半身");
+ok(touchMapList(lib, mapName).map((o) => o.t).join("、") === "上半身、后背", "能选的：内置只剩上半身（屏幕 12 月 4 日删了），后面跟着自己写的");
 const one = [st([[180, 300], [181, 301]], 0, 1.2)];
-ok(describerOf(r1.id, lib)(one, F).includes("手心轻轻地贴在你的脊背") && describerOf("body", lib)(one, F) === describe(one, F, "body") && describerOf("没有的", lib)(one, F) === describe(one, F, "screen") && describerOf(r1.id, { v: 1, maps: [{ id: r1.id, text: "坏了" }] })(one, F) === describe(one, F, "screen"), "翻译用哪一套：自己写的、内置的；没了、写坏了的照屏幕");
+ok(describerOf(r1.id, lib)(one, F).includes("手心轻轻地贴在你的脊背") && describerOf("body", lib)(one, F) === describe(one, F, "body") && describerOf("没有的", lib)(one, F) === describe(one, F, "body") && describerOf(r1.id, { v: 1, maps: [{ id: r1.id, text: "坏了" }] })(one, F) === describe(one, F, "body"), "翻译用哪一套：自己写的、内置的；没了、写坏了的照上半身");
 
 console.log(`通过 ${passed}  失败 ${failed}`);
 process.exit(failed ? 1 : 0);

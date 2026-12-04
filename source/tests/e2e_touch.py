@@ -1,11 +1,11 @@
 # 触感空间（设置里的开关，见 src/touch/）的端到端测试。真的浏览器、假 Supabase，一台“手机”：
-#   “头像与设置”里那一块：关着只有名字和开关；开了底下两样（画面：水纹/小螃蟹；把屏幕当成：屏幕/上半身）；
+#   “头像与设置”里那一块：关着只有名字和开关；开了底下两样（画面：水纹/小螃蟹；把屏幕当成：上半身，屏幕那一套 12 月 4 日删了）；
 #   开着：聊天记录上盖一层，正好盖住聊天记录那一片，顶栏、输入框不盖；手指在上面划，聊天记录不跟着滚；
 #   点一下、划一道，停手两秒：这一批自己发出去（她那一句开头是 <touch …>），他马上回；寄给他的话里带着这一段；
 #   气泡里折成一小粒“几笔”，点开是译文（括号里那一行不摆）；历史对话那一行写“[触摸]”；
 #   画面：水纹、小螃蟹都画得出东西（皮肤、不画 12 月 3 日删掉了）；
 #   开着的时候照样能打字发话（手上攒着的那一批排在她的话前面）；那一层上不摆按钮，去设置里关：那一层没了。
-#   说法库：新写一套（空模板）存下、设置里多一粒、用它摸出来的话照它的句式；改坏了说第几行；导入文件；复制上半身；删了在用的那一套就回到屏幕。
+#   说法库：新写一套（空模板）存下、设置里多一粒、用它摸出来的话照它的句式；改坏了说第几行；导入文件；复制上半身；删了在用的那一套就回到上半身。
 # 先在 source/ 里 npm run build:test，起好假 Supabase（8787）和测试网页（8080，用 tests/serve.py 起），再：python3 tests/e2e_touch.py
 import json, os, time
 from playwright.sync_api import sync_playwright
@@ -41,9 +41,9 @@ with sync_playwright() as p:
         ok(page.locator(".kfs-touch").count() == 0, "关着的时候聊天记录上什么都不盖")
         sw.click(); time.sleep(0.4)
         txt = sec.inner_text()
-        ok(sec.get_attribute("data-on") == "yes" and all(w in txt for w in ["画面", "水纹", "小螃蟹", "把屏幕当成", "屏幕", "上半身"]) and "皮肤" not in txt and "不画" not in txt, "开了：底下两样，画面两种（皮肤、不画没了）、说法两套")
+        ok(sec.get_attribute("data-on") == "yes" and all(w in txt for w in ["画面", "水纹", "小螃蟹", "把屏幕当成", "上半身"]) and "皮肤" not in txt and "不画" not in txt, "开了：底下两样，画面两种（皮肤、不画没了）、说法一套加说法库")
         st = settings(page).get("touch") or {}
-        ok(st.get("on") is True and st.get("effect") == "ripple" and st.get("map") == "screen", f"存进设置里：开着，默认水纹、屏幕（{st}）")
+        ok(st.get("on") is True and st.get("effect") == "ripple" and st.get("map") == "body", f"存进设置里：开着，默认水纹、上半身（{st}）")
         pick(page, "触感空间的说法", "上半身")
         ok((settings(page).get("touch") or {}).get("map") == "body", "换成上半身：存下了")
         shot(page, "1_设置")
@@ -102,7 +102,7 @@ with sync_playwright() as p:
         # ---------- 画面：水纹、小螃蟹都画得出东西 ----------
         open_panel(page); page.locator(".kfs-touch-set").scroll_into_view_if_needed()
         page.get_by_role("switch", name="触感空间").click(); time.sleep(0.3)
-        pick(page, "触感空间的画面", "水纹"); pick(page, "触感空间的说法", "屏幕")
+        pick(page, "触感空间的画面", "水纹")   # 说法不用挑了：只剩上半身（屏幕 12 月 4 日删了）
         close_panel(page); page.locator(".kfs-touch").wait_for(timeout=5000); time.sleep(0.3)
         a = page.evaluate(RECT, ".kfs-touch"); x0, y0, w, h = a
         page.mouse.move(x0 + w * 0.5, y0 + h * 0.5); page.mouse.down(); time.sleep(0.25)
@@ -116,7 +116,7 @@ with sync_playwright() as p:
         page.locator(".kfs-touch-chip").nth(1).wait_for(timeout=6000); time.sleep(2.6)
         cid, msgs = chat_of(page)
         hers = [m["text"] for m in msgs if m["role"] == "her"]
-        ok(len(hers) == n1 + 1 and hers[-1].startswith("<touch strokes=\"1\"") and "指腹轻轻地贴在你的正中间" in hers[-1] and hers[-1].endswith("</touch>\n\n摸到了吗"), f"屏幕那一套：贴在正中间；攒着的那一批排在她打的字前面，一句发出去，过了两秒也不再另发一回（{hers[-1].splitlines()[2][:30]}）")
+        ok(len(hers) == n1 + 1 and hers[-1].startswith("<touch strokes=\"1\"") and "指腹轻轻地贴在你的" in hers[-1] and hers[-1].endswith("</touch>\n\n摸到了吗"), f"上半身那一套：贴在哪儿写哪儿；攒着的那一批排在她打的字前面，一句发出去，过了两秒也不再另发一回（{hers[-1].splitlines()[2][:30]}）")
         row_text = page.locator(".flex-row-reverse").filter(has=page.locator(".kfs-touch-chip")).last.inner_text()
         ok("1 笔" in row_text and "摸到了吗" in row_text and "<touch" not in row_text, "那一句的气泡：一小粒“1 笔”，底下是她打的字")
         page.get_by_text("第二条").nth(2).wait_for(timeout=25000); time.sleep(1.5)
@@ -138,7 +138,7 @@ with sync_playwright() as p:
         def touch_set(): return settings(page).get("touch") or {}
         open_panel(page); page.locator(".kfs-touch-set").scroll_into_view_if_needed()
         chips = lambda: [t.strip() for t in page.locator(".kfs-touch-map button").all_inner_texts()]
-        ok(chips() == ["屏幕", "上半身", "说法库 ›"], f"“把屏幕当成”那一行：内置两套，后面一粒“说法库”（{chips()}）")
+        ok(chips() == ["上半身", "说法库 ›"], f"“把屏幕当成”那一行：内置只剩上半身，后面一粒“说法库”（{chips()}）")
         page.locator(".kfs-touch-lib").click(); page.get_by_text("内置的").wait_for(timeout=5000)
         ok(page.get_by_text("还没有。点“新写一套”").count() == 1 and len(lib()) == 0, "说法库：自己的还空着")
         page.locator(".kfs-tm-new").click(); time.sleep(0.4)
@@ -169,7 +169,7 @@ with sync_playwright() as p:
         shot(page, "7_说法库")
         page.get_by_role("button", name="关闭").click(); time.sleep(0.5)   # 关掉说法库：回到“头像与设置”
         page.locator(".kfs-touch-set").scroll_into_view_if_needed()
-        ok(chips() == ["屏幕", "上半身", "后背", "面对面", "说法库 ›"] and page.locator(".kfs-touch-map button[aria-pressed=true]").inner_text().strip() == "面对面", f"关掉说法库回到设置：那一行多了两粒，亮着的是“面对面”（{chips()}）")
+        ok(chips() == ["上半身", "后背", "面对面", "说法库 ›"] and page.locator(".kfs-touch-map button[aria-pressed=true]").inner_text().strip() == "面对面", f"关掉说法库回到设置：那一行多了两粒，亮着的是“面对面”（{chips()}）")
         pick(page, "触感空间的画面", "小螃蟹")
         close_panel(page); page.locator(".kfs-touch").wait_for(timeout=5000); time.sleep(0.3)
         page.mouse.move(x0 + w * 0.5, y0 + h * 0.17); page.mouse.down(); time.sleep(0.08); page.mouse.up()
@@ -189,7 +189,7 @@ with sync_playwright() as p:
         mine = [m["text"] for m in chat_of(page)[1] if m["role"] == "her"][-1]
         ok("顺着你的脊背" in mine and "上下捋了" in mine, f"【特别】里那一句：在脊背上上下来回（{mine.splitlines()[2][:30]}）")
         page.get_by_text("第二条").nth(5).wait_for(timeout=25000); time.sleep(1.5)
-        # 删了在用的那一套：回到屏幕
+        # 删了在用的那一套：回到上半身
         open_panel(page); page.locator(".kfs-touch-set").scroll_into_view_if_needed()
         page.locator(".kfs-touch-lib").click(); page.get_by_text("内置的").wait_for(timeout=5000)
         row = page.locator(f'.kfs-tm-row[data-id="{mid}"]')
@@ -199,7 +199,7 @@ with sync_playwright() as p:
         ok(len(lib()) == 1 and page.locator(".kfs-tm-row").count() == 1, "真的删：没了")
         page.get_by_role("button", name="关闭").click(); time.sleep(0.5)
         page.locator(".kfs-touch-set").scroll_into_view_if_needed()
-        ok(chips() == ["屏幕", "上半身", "面对面", "说法库 ›"] and page.locator(".kfs-touch-map button[aria-pressed=true]").inner_text().strip() == "屏幕", "删了在用的那一套：那一行亮着的回到“屏幕”")
+        ok(chips() == ["上半身", "面对面", "说法库 ›"] and page.locator(".kfs-touch-map button[aria-pressed=true]").inner_text().strip() == "上半身", "删了在用的那一套：那一行亮着的回到“上半身”")
         close_panel(page)
         ok(not errors, f"页面没报错（{errors[:2]}）")
     finally:

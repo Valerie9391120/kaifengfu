@@ -176,13 +176,6 @@ export function TouchMapsSheet({ lib, onLib, cur, onUse, onSave, onClose }) {
           </button>
         </div>
       </div>
-      <div style={{ ...flat(0.5), borderRadius: 16, padding: "10px 12px" }}>
-        <div style={{ fontSize: 14.5, color: T.ink }}>
-          屏幕
-          {cur === "screen" && <span style={{ fontSize: 12, color: T.inkFaint, marginLeft: 8 }}>在用</span>}
-        </div>
-        <div style={{ ...CAP, margin: "6px 0 0" }}>把整块屏幕当成他，不分部位，说“正中间”“偏右上”。这一套是算出来的，写不成一张表，所以不能复制来改。</div>
-      </div>
     </Sheet>
   );
 }

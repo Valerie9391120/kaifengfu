@@ -3,13 +3,13 @@
 //   on      开没开。开着：对话页中间那一片聊天记录盖一层透明的，手指在上面是“摸”不是“滑”，停手两秒这一批自己发出去
 //   effect  画面：ripple 水纹（一圈圈往外散的淡光）、crab 小螃蟹（沿着手指蹦出来带表情的小蟹，见 crab.js）
 //           （原来还有 skin 皮肤、none 不画：12 月 3 日她定了删掉；存着旧值的落回水纹）
-//   map     说法：screen（整块屏幕就是他）、body（上半身：屏幕当成面对面的半身像），或者说法库里自己写的那一套的编号（见 maps.js）
+//   map     说法：body（上半身：屏幕当成面对面的半身像），或者说法库里自己写的那一套的编号（见 maps.js）
+//           （原来还有 screen 整块屏幕就是他：12 月 4 日她定了删掉；存着它的落回上半身）
 export const TOUCH_EFFECTS = [
   { v: "ripple", t: "水纹" },
   { v: "crab", t: "小螃蟹" },
 ];
 export const TOUCH_MAPS = [
-  { v: "screen", t: "屏幕" },
   { v: "body", t: "上半身" },
 ];
 const one = (list, v, d) => (list.some((o) => o.v === v) ? v : d);
@@ -17,8 +17,8 @@ const one = (list, v, d) => (list.some((o) => o.v === v) ? v : d);
 export const touchMapList = (lib, nameOf) => TOUCH_MAPS.concat(((lib && lib.maps) || []).map((m) => ({ v: m.id, t: nameOf(m) })));
 export const touchOn = (st) => !!(st && st.touch && st.touch.on);
 export const touchEffect = (st) => one(TOUCH_EFFECTS, st && st.touch && st.touch.effect, "ripple");
-// 选的是说法库里的一套、那一套后来删了：照屏幕
-export const touchMap = (st, lib) => one(TOUCH_MAPS.concat(((lib && lib.maps) || []).map((m) => ({ v: m.id }))), st && st.touch && st.touch.map, "screen");
+// 选的是说法库里的一套、那一套后来删了：照上半身
+export const touchMap = (st, lib) => one(TOUCH_MAPS.concat(((lib && lib.maps) || []).map((m) => ({ v: m.id }))), st && st.touch && st.touch.map, "body");
 // 停手多久算这一批摸完了（毫秒）
 export const TOUCH_PAUSE = 2000;
 
