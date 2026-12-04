@@ -3,6 +3,7 @@
 import { describe, place, weight } from "../src/touch/translate.js";
 import { splitTouch, touchBrief, touchOn, touchEffect, touchMap } from "../src/touch/parts.js";
 import { POSES, pickPose, drawCrab } from "../src/touch/crab.js";
+import { FOXES } from "../src/touch/fox.js";
 import { makeTitle, makePreview } from "../src/chat/overview.js";
 import { BODY_TEXT, TEMPLATE_TEXT, MAP_MAX, parseMap, placeIn, describeWith, readMaps, packMaps, putMap, dropMap, mapName, describerOf, emptyMaps } from "../src/touch/maps.js";
 import { touchMapList } from "../src/touch/parts.js";
@@ -49,7 +50,7 @@ ok(makePreview([{ role: "her", kind: "text", text: block }]) === "[触摸]" && m
 
 // ---------- 设置 ----------
 ok(!touchOn({}) && !touchOn({ touch: { on: false } }) && touchOn({ touch: { on: true } }), "开没开");
-ok(touchEffect({}) === "ripple" && touchMap({}) === "body" && touchEffect({ touch: { effect: "crab" } }) === "crab" && touchMap({ touch: { map: "body" } }) === "body", "画面默认水纹、说法默认上半身；存了的照存的（12 月 3 日起只有水纹、小螃蟹）");
+ok(touchEffect({}) === "ripple" && touchMap({}) === "body" && touchEffect({ touch: { effect: "crab" } }) === "crab" && touchEffect({ touch: { effect: "fox" } }) === "fox" && touchMap({ touch: { map: "body" } }) === "body", "画面默认水纹、说法默认上半身；存了的照存的（水纹、小螃蟹、狐狐三种）");
 ok(touchEffect({ touch: { effect: "x" } }) === "ripple" && touchEffect({ touch: { effect: "skin" } }) === "ripple" && touchEffect({ touch: { effect: "none" } }) === "ripple" && touchMap({ touch: { map: "lower" } }) === "body" && touchMap({ touch: { map: "screen" } }) === "body", "认不得的值（删掉的皮肤、不画、屏幕也算）：照默认");
 
 // ---- 小螃蟹（crab.js）：表情都画得出来，不往画布外越格 ----
@@ -60,6 +61,14 @@ ok(touchEffect({ touch: { effect: "x" } }) === "ripple" && touchEffect({ touch: 
   ok(POSES.length === 9 && calls.some(([k]) => k === "fillRect"), "九种表情都画得出来（方块拼的，画布上直接画）");
   const bag = new Set(Array.from({ length: 200 }, (_, i) => pickPose(i / 200)));
   ok([...bag].every((x) => POSES.includes(x) && x !== "love"), "随机蹦出来的表情都在册子上；爱心眼不在随机袋里（按住的喷泉里才偶尔喷）");
+}
+
+// ---- 狐狐（fox.js）：她拼的十件 OOTD，抠出来的格子对得上 ----
+{
+  const chars = "0123456789abcdefghijklmnopqrstuvwxyz";
+  ok(FOXES.length === 10 && FOXES.map((f) => f.n).join("、") === "白袍金额带、粉鼠、官服、官服狐尾、紫袍披发、白袍红带、蟑螂、蓝镜狐耳、灰衣黄镜、紫裙", "十件打扮都在，顺序照她发来的");
+  ok(FOXES.every((f) => f.g.length === f.h && f.g.every((r) => r.length === f.w && [...r].every((ch) => ch === "." || chars.indexOf(ch) < f.p.length))), "每只的格子数、用的颜色都对得上");
+  ok(FOXES.every((f) => f.g.some((r) => r.includes("0"))) && FOXES.every((f) => f.p.every((c) => /^#[0-9a-f]{6}$/.test(c))), "每只都画了东西，调色板都是正经颜色");
 }
 
 // ---------- 说法库：自己写的那几套（maps.js） ----------

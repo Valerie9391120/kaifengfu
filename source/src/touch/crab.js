@@ -17,14 +17,22 @@ export const POSES = ["normal", "happy", "wide", "closed", "wink", "angry", "x",
 const BAG = ["happy", "happy", "happy", "normal", "normal", "closed", "wide", "wink", "angry", "x", "cool"];
 export const pickPose = (r = Math.random()) => BAG[Math.min(BAG.length - 1, Math.floor(r * BAG.length))];
 
-// 像素小爱心（7×6 格）：爱心眼、“摸摸”时往上飘的那些
-const HEART = ["0110110", "1111111", "1111111", "0111110", "0011100", "0001000"];
-export function drawHeart(ctx, cx, cy, cell, color = PINK) {
-  ctx.fillStyle = color;
-  for (let r = 0; r < HEART.length; r++)
-    for (let c = 0; c < 7; c++)
-      if (HEART[r][c] === "1") ctx.fillRect(cx + (c - 3.5) * cell, cy + (r - 3) * cell, cell + 0.02, cell + 0.02);
+// 像素小饰物：爱心（爱心眼、摸摸时飘的）、四角星芒、小月牙（12 月 4 日 05:13 她要的气氛组，
+// 不然“蹦出来一堆小人好荒谬”）。都是一张小格子图，中心对着 (cx, cy)
+const SPARKS = {
+  heart: { m: ["0110110", "1111111", "1111111", "0111110", "0011100", "0001000"], c: PINK },
+  star: { m: ["0001000", "0001000", "0011100", "1111111", "0011100", "0001000", "0001000"], c: "#ffd97a" },
+  moon: { m: ["0011100", "0110000", "1100000", "1100000", "1100000", "0110000", "0011100"], c: "#ffe9a8" },
+};
+export const SPARK_KINDS = Object.keys(SPARKS);
+export function drawSpark(ctx, kind, cx, cy, cell, color) {
+  const s = SPARKS[kind] || SPARKS.heart, m = s.m, w = m[0].length, h = m.length;
+  ctx.fillStyle = color || s.c;
+  for (let r = 0; r < h; r++)
+    for (let c = 0; c < w; c++)
+      if (m[r][c] === "1") ctx.fillRect(cx + (c - w / 2) * cell, cy + (r - h / 2) * cell, cell + 0.02, cell + 0.02);
 }
+export const drawHeart = (ctx, cx, cy, cell, color) => drawSpark(ctx, "heart", cx, cy, cell, color);
 
 function eye(ctx, pose, blink) {
   // 一只眼睛，画在自己的 (0,0) 上；线宽照原来的 0.35 格

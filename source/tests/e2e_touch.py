@@ -41,7 +41,7 @@ with sync_playwright() as p:
         ok(page.locator(".kfs-touch").count() == 0, "关着的时候聊天记录上什么都不盖")
         sw.click(); time.sleep(0.4)
         txt = sec.inner_text()
-        ok(sec.get_attribute("data-on") == "yes" and all(w in txt for w in ["画面", "水纹", "小螃蟹", "把屏幕当成", "上半身"]) and "皮肤" not in txt and "不画" not in txt, "开了：底下两样，画面两种（皮肤、不画没了）、说法一套加说法库")
+        ok(sec.get_attribute("data-on") == "yes" and all(w in txt for w in ["画面", "水纹", "小螃蟹", "狐狐", "把屏幕当成", "上半身"]) and "皮肤" not in txt and "不画" not in txt, "开了：底下两样，画面三种（皮肤、不画没了）、说法一套加说法库")
         st = settings(page).get("touch") or {}
         ok(st.get("on") is True and st.get("effect") == "ripple" and st.get("map") == "body", f"存进设置里：开着，默认水纹、上半身（{st}）")
         pick(page, "触感空间的说法", "上半身")
@@ -200,6 +200,16 @@ with sync_playwright() as p:
         page.get_by_role("button", name="关闭").click(); time.sleep(0.5)
         page.locator(".kfs-touch-set").scroll_into_view_if_needed()
         ok(chips() == ["上半身", "面对面", "说法库 ›"] and page.locator(".kfs-touch-map button[aria-pressed=true]").inner_text().strip() == "上半身", "删了在用的那一套：那一行亮着的回到“上半身”")
+        # ---------- 狐狐：她拼的 OOTD 蹦得出来（放在最后，发出去的那一批不碍前头数气泡） ----------
+        pick(page, "触感空间的画面", "狐狐")
+        close_panel(page); page.locator(".kfs-touch").wait_for(timeout=5000); time.sleep(0.3)
+        page.mouse.move(x0 + w * 0.3, y0 + h * 0.4); page.mouse.down(); time.sleep(0.2)
+        page.mouse.move(x0 + w * 0.65, y0 + h * 0.5, steps=8); time.sleep(0.15)
+        ok(page.evaluate(INK) > 200, "狐狐：沿着手指蹦出来了")
+        shot(page, "8_狐狐")
+        page.mouse.up(); time.sleep(2.0)
+        ok(page.evaluate(INK) == 0, "狐狐也走干净，画布擦干净")
+        open_panel(page); page.locator(".kfs-touch-set").scroll_into_view_if_needed()
         close_panel(page)
         ok(not errors, f"页面没报错（{errors[:2]}）")
     finally:

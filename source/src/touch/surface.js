@@ -9,12 +9,14 @@
 //   小螃蟹：按下原地蹦出来一只瞪圆眼的；滑动时沿着轨迹隔一小段蹦一只（蹦出点照滑速往前预判补事件延迟），
 //     随机表情，落地压扁弹起，站一会儿顺着滑的方向抛落；按住不动是喷泉，从指尖上方持续往外喷小蟹
 //     （偶尔爱心眼、偶尔一颗小爱心），松手就停（见 crab.js）
+//   狐狐：蹦法、喷泉、抛落全同小螃蟹，蹦出来的换成她拼的十件 OOTD 小人随机换装（见 fox.js；12 月 4 日 05:04 她要的）
 //   （皮肤、不画两种 12 月 3 日她定了删掉，只留水纹，另加小螃蟹）
 // 只在有东西在动的时候跑，静下来擦干净、一帧都不画。
 
-import { drawCrab, drawHeart, pickPose, CRAB_W, CRAB_H } from "./crab.js";
+import { drawCrab, drawHeart, drawSpark, pickPose, CRAB_W, CRAB_H } from "./crab.js";
+import { FOXES, foxSprite } from "./fox.js";
 
-const MAX_DROPS = 40, MAX_CRABS = 26, MAX_HEARTS = 18;
+const MAX_DROPS = 40, MAX_CRABS = 40, MAX_HEARTS = 18;
 // 蹦出 0.1s、活 0.58s（站稳只有 0.3s 就抛落）：12 月 3 日晚她一轮一轮调快的（黏糊 → 滞留略久 → 还要 biubiubiu 的连珠感），
 // 头一版是 0.3/1.6/0.35、间隔 52–92
 const POP = 0.07, CRAB_LIFE = 0.58, CRAB_FADE = 0.28, HEART_LIFE = 0.9;
@@ -64,14 +66,32 @@ export function createSurface(canvas, opt = {}) {
     if (crabs.length < MAX_CRABS) crabs.push(c); else { crabs[crabHead] = c; crabHead = (crabHead + 1) % MAX_CRABS; }
     return c;
   }
-  function emitHeart(x, y) {
-    const h = { x: x + rand(-14, 14), y, t: now(), drift: rand(-8, 8), cell: rand(1.8, 2.6) };
+  function emitHeart(x, y, kind) {
+    const h = { x: x + rand(-14, 14), y, t: now(), drift: rand(-10, 10), cell: rand(1.8, 2.7), kind: kind || "heart" };
     if (hearts.length < MAX_HEARTS) hearts.push(h); else { hearts[heartHead] = h; heartHead = (heartHead + 1) % MAX_HEARTS; }
   }
+  // 气氛组的一粒（爱心、四角星芒、小月牙）：跟小人同一套命——一起蹦出来、站一会儿、一起甩出去摔下来翻跟头
+  // （12 月 4 日 05:20 她说清楚了：要一起蹦一起掉，不是在旁边飘）。爱心多、星芒次之、月牙少
+  const SPARK_BAG = ["heart", "heart", "heart", "star", "star", "moon"];
+  function emitSparkC(x, y, vx, vy) {
+    const c = emitCrab(x, y - rand(6, 30), 0.3, null, vx, vy);
+    c.spark = SPARK_BAG[Math.floor(Math.random() * SPARK_BAG.length)];
+    c.size = rand(11, 17); c.tilt = rand(-0.3, 0.3);
+    return c;
+  }
+  // 狐狐的一只：哪一件打扮随机，高取整到 4（一样高的共用一张画好的底图，见 fox.js）
+  function emitFox(x, y, p, vx, vy) {
+    const c = emitCrab(x, y, p, null, vx, vy);
+    c.fox = Math.floor(Math.random() * FOXES.length);
+    c.size = Math.round((rand(34, 46) * (0.9 + 0.3 * p)) / 4) * 4;
+    c.tilt = rand(-0.1, 0.1);
+    return c;
+  }
+  const emitOne = (x, y, p, vx, vy) => (effect === "fox" ? emitFox(x, y, p, vx, vy) : emitCrab(x, y, p, null, vx, vy));
   // 喷泉的一只（22:10 她要的：按住不动像喷泉一样持续蹦）：从指尖上方喷出去，整条命都在飞——
   // 往上一股劲（vy 往下为正，所以是负的）、重力拽回来，边转边走，最后淡掉
   function emitFount(x, y, p) {
-    const c = emitCrab(x, y, p, Math.random() < 0.22 ? "love" : null, rand(-150, 150), rand(-330, -190));
+    const c = effect === "fox" ? emitFox(x, y, p, rand(-150, 150), rand(-330, -190)) : emitCrab(x, y, p, Math.random() < 0.22 ? "love" : null, rand(-150, 150), rand(-330, -190));
     c.fly = true; c.life = rand(0.8, 1.05);
     if (c.pose === "love") c.blush = 1;
     return c;
@@ -84,7 +104,7 @@ export function createSurface(canvas, opt = {}) {
     if (fingers.size > 0) return true;
     const t = now();
     if (effect === "ripple") return drops.some((d) => t - d.t < 1.6);
-    if (effect === "crab") return crabs.some((c) => crabAlive(c, t)) || hearts.some((h) => t - h.t < HEART_LIFE);
+    if (effect === "crab" || effect === "fox") return crabs.some((c) => crabAlive(c, t)) || hearts.some((h) => t - h.t < HEART_LIFE);
     return false;
   };
   function wake() { if (!running && alive) { running = true; last = performance.now(); requestAnimationFrame(frame); } }
@@ -92,10 +112,15 @@ export function createSurface(canvas, opt = {}) {
     if (!alive) { running = false; return; }
     last = ts;
     // 按住不动：0.4 秒起喷泉——每隔一小会儿从指尖上方喷一只（喷口抬高 34，不被手指挡），偶尔一颗爱心
-    if (effect === "crab") for (const f of fingers.values()) {
+    if (effect === "crab" || effect === "fox") for (const f of fingers.values()) {
       if (!f.moved && now() - f.downT > 0.4 && now() - (f.lastF || 0) > (reduced ? 0.34 : 0.14)) {
         f.lastF = now(); emitFount(f.lx, f.ly - 34, f.p);
-        if (now() - (f.lastHeart || 0) > 0.7) { f.lastHeart = now(); emitHeart(f.lx, f.ly - 64); }
+        // 气氛组跟着喷：狐狐那套密些（她说爱心多一点），小螃蟹照旧只飘爱心
+        if (now() - (f.lastHeart || 0) > (effect === "fox" ? 0.2 : 0.5)) {
+          f.lastHeart = now();
+          if (effect === "fox") { const c = emitSparkC(f.lx + rand(-30, 30), f.ly - rand(22, 48), rand(-150, 150), rand(-320, -170)); c.fly = true; c.life = rand(0.8, 1.05); }
+          else emitHeart(f.lx + rand(-26, 26), f.ly - rand(50, 86), "heart");
+        }
       }
     }
     draw();
@@ -115,7 +140,7 @@ export function createSurface(canvas, opt = {}) {
           ctx.lineWidth = 1.2; ctx.strokeStyle = `rgba(20,28,40,${0.2 * a})`; ctx.beginPath(); ctx.arc(d.x, d.y, r + 2.4, 0, Math.PI * 2); ctx.stroke();
         }
       }
-    } else if (effect === "crab") {
+    } else if (effect === "crab" || effect === "fox") {
       for (const c of crabs) {
         const age = t - c.t; if (age < 0 || !crabAlive(c, t)) continue;
         let a = 1, py = 0, sx = 1, sy = 1, tx = 0, spin = 0;
@@ -140,25 +165,40 @@ export function createSurface(canvas, opt = {}) {
         // 普通眼睛偶尔眨一下
         let blink = 0;
         if (c.pose === "normal" || c.pose === "wink") { const b = t - c.blinkAt; if (b > 0 && b < 0.18) blink = Math.sin((b / 0.18) * Math.PI); else if (b >= 0.18) c.blinkAt = t + rand(1.2, 2.4); }
-        const s = (c.size / CRAB_W) * (0.9 + 0.2 * amp);
         ctx.save();
         ctx.globalAlpha = a * (reduced ? 0.85 : 1);
         ctx.translate(c.x + tx, c.y - py);
-        // 脚底一小片影子，跟着压扁
-        ctx.fillStyle = "rgba(20,14,10,0.16)";
-        ctx.beginPath(); ctx.ellipse(0, 1.5, c.size * 0.34 * sx, 3.2, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.rotate(c.tilt + spin);
-        ctx.scale(s * sx * c.flip, s * sy);
-        ctx.translate(-CRAB_W / 2, -CRAB_H);
-        drawCrab(ctx, c);
+        if (c.spark) { // 气氛组的一粒：跟小人一样蹦、一样摔，星芒还一闪一闪
+          if (c.spark === "star") ctx.globalAlpha *= 0.7 + 0.3 * Math.sin(t * 16 + c.x);
+          ctx.rotate(c.tilt + spin);
+          ctx.scale(sx * c.flip, sy);
+          drawSpark(ctx, c.spark, 0, -c.size / 2, c.size / 7);
+        } else if (c.fox != null) { // 狐狐：贴画好的底图（c.size 是高）
+          const fd = FOXES[c.fox], spr = foxSprite(c.fox, c.size, dpr), fw = (fd.w / fd.h) * c.size;
+          ctx.fillStyle = "rgba(20,14,10,0.16)";
+          ctx.beginPath(); ctx.ellipse(0, 1.5, fw * 0.4 * sx, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.rotate(c.tilt + spin);
+          ctx.scale(sx * c.flip, sy);
+          if (spr) ctx.drawImage(spr, -fw / 2, -c.size, fw, c.size);
+        } else {
+          const s = (c.size / CRAB_W) * (0.9 + 0.2 * amp);
+          // 脚底一小片影子，跟着压扁
+          ctx.fillStyle = "rgba(20,14,10,0.16)";
+          ctx.beginPath(); ctx.ellipse(0, 1.5, c.size * 0.34 * sx, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.rotate(c.tilt + spin);
+          ctx.scale(s * sx * c.flip, s * sy);
+          ctx.translate(-CRAB_W / 2, -CRAB_H);
+          drawCrab(ctx, c);
+        }
         ctx.restore();
       }
       for (const h of hearts) {
         const age = t - h.t; if (age < 0 || age > HEART_LIFE) continue;
         const u = age / HEART_LIFE;
         ctx.save();
-        ctx.globalAlpha = (1 - u) * amp;
-        drawHeart(ctx, h.x + h.drift * u, h.y - 30 * u, h.cell * (0.7 + 0.4 * u));
+        // 星芒一闪一闪，别的匀着淡
+        ctx.globalAlpha = (1 - u) * amp * (h.kind === "star" ? 0.65 + 0.35 * Math.sin(age * 16 + h.drift) : 1);
+        drawSpark(ctx, h.kind, h.x + h.drift * u, h.y - 30 * u, h.cell * (0.7 + 0.4 * u));
         ctx.restore();
       }
     }
@@ -187,6 +227,7 @@ export function createSurface(canvas, opt = {}) {
     fingers.set(e.pointerId, f);
     if (effect === "ripple") emitDrop(x, y, 1);
     else if (effect === "crab") emitCrab(x, y, p, "wide"); // 点一下：原地蹦一只瞪圆眼的
+    else if (effect === "fox") { emitFox(x, y, p); emitSparkC(x + rand(-24, 24), y - rand(6, 20), 0, 0); emitSparkC(x + rand(-24, 24), y - rand(2, 26), 0, 0); } // 点一下：原地蹦一只随机打扮的，带两粒气氛，一起蹦一起落
     buzz(Math.round(8 + 25 * p)); // 按下那一下：越重越长
     wake();
   };
@@ -213,7 +254,11 @@ export function createSurface(canvas, opt = {}) {
           if (L <= seg) break;
           f.ex += (dx / L) * seg; f.ey += (dy / L) * seg;
           const lead = Math.min(sp, 1600) * 0.04;
-          emitCrab(f.ex + (dx / L) * lead, f.ey + (dy / L) * lead, p, null, (dx / L) * v, (dy / L) * v); // vy 往下为正（屏幕坐标）
+          emitOne(f.ex + (dx / L) * lead, f.ey + (dy / L) * lead, p, (dx / L) * v, (dy / L) * v); // vy 往下为正（屏幕坐标）
+          if (effect === "fox") { // 狐狐的轨迹上撒气氛组：几乎每只跟一粒，偶尔两粒，跟着一起滑、一起掉
+            emitSparkC(f.ex + rand(-26, 26), f.ey, (dx / L) * v, (dy / L) * v);
+            if (Math.random() < 0.35) emitSparkC(f.ex + rand(-30, 30), f.ey - rand(10, 26), (dx / L) * v, (dy / L) * v);
+          }
           f.seg = rand(22, reduced ? 110 : 40); n++; // 间隔 21:59 从 16–30 放宽：她说预判做好以后密度可以下调一点点
         }
       }

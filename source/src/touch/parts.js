@@ -1,13 +1,15 @@
 // 触感空间（照 sibylsea-hub/touch-space 的路子接的，见 translate.js、surface.js 头上的话）：设置里的那几样、气泡里怎么认。
 // 设置存在 kfs2:settings 的 touch 里：{ on, effect, map }，跟着云端走。
 //   on      开没开。开着：对话页中间那一片聊天记录盖一层透明的，手指在上面是“摸”不是“滑”，停手两秒这一批自己发出去
-//   effect  画面：ripple 水纹（一圈圈往外散的淡光）、crab 小螃蟹（沿着手指蹦出来带表情的小蟹，见 crab.js）
+//   effect  画面：ripple 水纹（一圈圈往外散的淡光）、crab 小螃蟹（沿着手指蹦出来带表情的小蟹，见 crab.js）、
+//           fox 狐狐（她拼的十件 OOTD 小人随机换装蹦，见 fox.js；蹦法同小螃蟹）
 //           （原来还有 skin 皮肤、none 不画：12 月 3 日她定了删掉；存着旧值的落回水纹）
 //   map     说法：body（上半身：屏幕当成面对面的半身像），或者说法库里自己写的那一套的编号（见 maps.js）
 //           （原来还有 screen 整块屏幕就是他：12 月 4 日她定了删掉；存着它的落回上半身）
 export const TOUCH_EFFECTS = [
   { v: "ripple", t: "水纹" },
   { v: "crab", t: "小螃蟹" },
+  { v: "fox", t: "狐狐" },
 ];
 export const TOUCH_MAPS = [
   { v: "body", t: "上半身" },
