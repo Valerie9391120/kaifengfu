@@ -239,7 +239,7 @@ export function createSurface(canvas, opt = {}) {
     const lastS = f.stroke.samples[f.stroke.samples.length - 1];
     if (Math.hypot(x - lastS.x, y - lastS.y) >= 1.5) { f.stroke.samples.push({ x, y, t: e.timeStamp / 1000, p }); f.stroke.end = e.timeStamp / 1000; }
     if (effect === "ripple" && Math.hypot(x - f.ex, y - f.ey) > 22) { emitDrop(x, y, 0.35 + Math.min(sp / 2200, 0.5)); f.ex = x; f.ey = y; }
-    if (effect === "crab") {
+    if (effect === "crab" || effect === "fox") { // ←狐狐刚接上那晚这里漏了 fox，滑动一只都不蹦（12 月 4 日 05:29 她发现的）
       if (Math.hypot(x - f.ex, y - f.ey) > 18) f.moved = true; // 挪开了就不算按住，喷泉停
       f.p = p;
       // 滑动：沿途每走一小段蹦一只（段长随机，免得排成等距的一排）；滑得快、两次事件之间跳过一大段的，

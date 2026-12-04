@@ -205,7 +205,10 @@ with sync_playwright() as p:
         close_panel(page); page.locator(".kfs-touch").wait_for(timeout=5000); time.sleep(0.3)
         page.mouse.move(x0 + w * 0.3, y0 + h * 0.4); page.mouse.down(); time.sleep(0.2)
         page.mouse.move(x0 + w * 0.65, y0 + h * 0.5, steps=8); time.sleep(0.15)
-        ok(page.evaluate(INK) > 200, "狐狐：沿着手指蹦出来了")
+        # 不光看画布上有没有东西（按下那一只就够了），还得看按下点以外、划过去的那半边也有——
+        # 刚上线那版这儿漏了，滑动一只都不蹦，只有按下的那只（12 月 4 日 05:29 她发现的）
+        REGION = "(() => { const c = document.querySelector('.kfs-touch-canvas'), q = c.getContext('2d'); const x0 = Math.floor(c.width * 0.55), d = q.getImageData(x0, 0, c.width - x0, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) n++; return n; })()"
+        ok(page.evaluate(INK) > 200 and page.evaluate(REGION) > 60, "狐狐：沿着手指一路蹦出来了（划过去的那半边也有，不是只有按下那一只）")
         shot(page, "8_狐狐")
         page.mouse.up(); time.sleep(2.0)
         ok(page.evaluate(INK) == 0, "狐狐也走干净，画布擦干净")
