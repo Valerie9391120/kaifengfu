@@ -2,6 +2,7 @@
 import { normDoor, normKey, laptopOn, laptopReady, lapWebOn, withLapWeb, LAP_WEB_NOTE, withLapPages, LAP_PAGE_NOTE, pagesOf, pageNote, PAGE_KEY } from "../src/laptop.js";
 import { explainError } from "../src/errors.js";
 import { errorOf } from "../alarm/bridge.js";
+import { loadBundle } from "./push-harness.mjs";
 
 let pass = 0, failN = 0;
 const ok = (c, m) => {
@@ -78,6 +79,55 @@ ok(explainError(529, { type: "overloaded_error", message: "Overloaded" }).includ
   const e3 = errorOf("API Error: 500 something broke\n(Message ID: msg_y2)", "");
   ok(e3.message === "API Error: 500 something broke，编号 msg_y2", `别的错：原因不丢，编号挪到最后（${e3.message}）`);
   ok(errorOf("", "").message === "Claude Code 出了岔子" && errorOf("Overloaded", "", 529).message.includes("太忙"), "空的、忙的照旧");
+}
+
+// ---------- 门回的 401 分两种（cloud.js 的 doorProblem）：暗记不对才说暗记不对 ----------
+// 12 月 5 日她碰上的：Claude Code 没登录也是 401（code: cc_auth），原来一律说成“暗记不对”，害她白对暗记
+{
+  const cloud = await loadBundle("src/cloud.js");
+  const real = globalThis.fetch;
+  let answer = null;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("/kfs/")) return answer(init);
+    return real(url, init);
+  };
+  const route = { door: "https://laptop.tail1234.ts.net:8443", key: "ABCDE-FGHJK-MNPQR-STUVW" };
+  const grab = async (p) => {
+    try {
+      await p;
+      return null;
+    } catch (e) {
+      return e;
+    }
+  };
+  const send = (status, body) => async () => new Response(JSON.stringify(body), { status });
+
+  answer = send(401, { type: "error", error: { type: "kaifengfu", message: "笔记本那扇门的暗记不对", code: "door" } });
+  let e = await grab(cloud.pingDoor(route));
+  ok(e && e.code === "laptop_key" && e.message.includes("暗记不对"), "门自己说 code: door：是暗记不对");
+
+  answer = send(401, { type: "error", error: { type: "kaifengfu", message: "这台电脑上的 Claude Code 没登录（或者登录过期了）", code: "cc_auth" } });
+  e = await grab(cloud.pingDoor(route));
+  ok(e && e.code === "laptop_cc" && e.ecode === "cc_auth" && e.message.includes("Claude Code 没登录") && !e.message.includes("暗记"), "Claude Code 没登录（也是 401）：照它的原话说，不说成暗记不对");
+
+  answer = send(401, { type: "error", error: { type: "kaifengfu", message: "Unauthorized" } });
+  e = await grab(cloud.pingDoor(route));
+  ok(e && e.code === "laptop_key", "401 上没带 code（答话的不是这扇门的样子）：还当暗记不对");
+
+  answer = send(429, { type: "error", error: { type: "kaifengfu", message: "订阅的额度用完了", code: "cc_quota" } });
+  e = await grab(cloud.pingDoor(route));
+  ok(e && e.code === "laptop_cc" && e.message.includes("额度用完了"), "门说额度用完了：照原样");
+
+  // 替她等回话那一路（callReply 走门）：reason 也只认门自己说的 door
+  answer = send(401, { type: "error", error: { type: "kaifengfu", message: "这台电脑上的 Claude Code 没登录（或者登录过期了）", code: "cc_auth" } });
+  e = await grab(cloud.callReply({}, { route }));
+  ok(e && e.code === "refused" && e.reason === "cc_auth" && e.message.includes("Claude Code 没登录"), "等回话那扇门：CC 没登录的 401 照原话说（reason 是 cc_auth）");
+
+  answer = send(401, { type: "error", error: { type: "kaifengfu", message: "笔记本那扇门的暗记不对", code: "door" } });
+  e = await grab(cloud.callReply({}, { route }));
+  ok(e && e.code === "refused" && e.reason === "door", "等回话那扇门：门说暗记不对的，reason 是 door");
+
+  globalThis.fetch = real;
 }
 
 console.log(`\n通过 ${pass}  失败 ${failN}`);

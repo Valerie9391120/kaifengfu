@@ -84,10 +84,12 @@ function limited(ms, outer) {
     },
   };
 }
-// 门那头回的错：暗记不对的、Claude Code 出岔子的，说成人话
+// 门那头回的错：暗记不对的、Claude Code 出岔子的，说成人话。
+// 只有门自己说 code: "door"（或者 401 上没带 code——答话的不是这扇门）才算暗记不对：
+// Claude Code 没登录也是 401（code: cc_auth），得照它的原话说，别害她白对半天暗记
 function doorProblem(status, error) {
   const ecode = String((error && error.code) || "");
-  if (ecode === "door" || status === 401) return lapErr("laptop_key", "笔记本那扇门的暗记不对（API 面板里对一下）", { status });
+  if (ecode === "door" || (!ecode && status === 401)) return lapErr("laptop_key", "笔记本那扇门的暗记不对（API 面板里对一下）", { status });
   return lapErr("laptop_cc", explainError(status, error), { status, ecode });
 }
 
@@ -335,7 +337,9 @@ async function replyViaDoor(payload, signal, route) {
   }
   if (res.ok && d && d.type === "reply" && d.result && typeof d.result === "object") return d;
   if (d && d.type === "error" && d.error && d.error.type === "kaifengfu") {
-    const reason = res.status === 401 ? "door" : d.error.code || "old";
+    // reason 是 door 只认门自己说的（401 上没带 code 的才算）：Claude Code 没登录也是 401（code: cc_auth），照它给的 code 留着
+    const ecode = String(d.error.code || "");
+    const reason = ecode === "door" || (!ecode && res.status === 401) ? "door" : ecode || "old";
     throw Object.assign(coded("refused", d.error.message || `笔记本那扇门说不行（${res.status}）`), { reason });
   }
   if (res.ok && !read) throw coded("unreachable", "回话读到一半断了");
