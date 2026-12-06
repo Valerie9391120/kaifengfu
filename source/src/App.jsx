@@ -29,6 +29,7 @@ import { disablePush, resyncPush, watchNotices, probeReply, knockList, clearRepl
 import { WEEK, sepLabel, timeAgo } from "./days.js";
 import { newId, fmtChars, safeParse } from "./util.js";
 import { useBackup } from "./app/useBackup.js";
+import { useMemoryLib } from "./app/useMemoryLib.js";
 import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, memePic, setMemePic, newMemesFrom, parseReadme } from "./memes.js";
 import { MEME_BOOK_KEY, memePicKey, PIC_SIDE, isOwnMeme, readMemeBook, packMemeBook, withExtras, usable, lookupMeme, settleMemes, addMeme, describeMeme, freeName, nameTaken, dropMemes, frontMemes, parseMemeDesc, MEME_DESC_RULE, memeDescRedo, memeDescDup, MEME_DESC_LEAD } from "./memeBook.js";
 import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "./bookTools.js";
@@ -289,11 +290,6 @@ export default function App({ account = {} }) {
   const [memeBusy, setMemeBusy] = useState({});
   const [memeErr, setMemeErr] = useState({});
   const [memePicsAt, setMemePicsAt] = useState(0);
-  const [memFiles, setMemFiles] = useState([]);
-  const memFilesRef = useRef([]);
-  const [memTexts, setMemTexts] = useState({});
-  const memTextsRef = useRef({});
-  const [memNote, setMemNote] = useState("");
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dragX, setDragX] = useState(null);
@@ -649,6 +645,10 @@ export default function App({ account = {} }) {
     setStorageOk(false);
     setStorageBanner(true);
   };
+
+  // 万岁殿（记忆库）：单子、各份的字、面板上那行小字，上传、改、开关、删（搬出去单住了，见 app/useMemoryLib.js）。
+  // 开机、别的设备改了以后往里灌（setMemFiles、setMemTexts），寄名帖的几处从 memFilesRef、memTextsRef 里取
+  const { memFiles, setMemFiles, memFilesRef, memTexts, setMemTexts, memTextsRef, memNote, setMemNote, uploadDocs, saveDocText, toggleDoc, deleteDoc } = useMemoryLib({ markStorageFail });
 
   // ---- 昵称：从存档里读（开机时、别的设备改了以后） ----
   const loadNames = async () => {
@@ -5369,89 +5369,6 @@ export default function App({ account = {} }) {
 
   // 光义在回复里写 [NAME:新名字] 改自己的（进来的已经是收拾好的名字）
   const changeHisName = (name) => saveName("him", name === HIS_NAME ? "" : name);
-
-  // ---- 记忆库 ----
-  const uploadDocs = async (fileList) => {
-    let added = 0;
-    let updated = 0;
-    let failed = 0;
-    let files = memFilesRef.current.slice();
-    const texts = { ...memTextsRef.current };
-    for (const f of fileList) {
-      try {
-        if (f.size > 3 * 1024 * 1024) {
-          failed++;
-          continue;
-        }
-        const text = await f.text();
-        const head = text.slice(0, 4000);
-        if (!text.trim() || head.includes("\u0000") || (head.match(/\uFFFD/g) || []).length > 20) {
-          failed++;
-          continue;
-        }
-        const existing = files.find((x) => x.name === f.name);
-        const id = existing ? existing.id : newId();
-        const ok = await store.set("kfs2:mem:" + id, text);
-        if (!ok) markStorageFail();
-        texts[id] = text;
-        if (existing) {
-          files = files.map((x) => (x.id === id ? { ...x, size: text.length, updatedAt: Date.now() } : x));
-          updated++;
-        } else {
-          files = files.concat([{ id, name: f.name, size: text.length, enabled: true, addedAt: Date.now() }]);
-          added++;
-        }
-      } catch (e) {
-        failed++;
-      }
-    }
-    memFilesRef.current = files;
-    memTextsRef.current = texts;
-    setMemFiles(files);
-    setMemTexts(texts);
-    store.set("kfs2:memindex", JSON.stringify(files));
-    setMemNote(
-      [added ? `新增 ${added} 份` : "", updated ? `更新 ${updated} 份` : "", failed ? `${failed} 份读不出文字` : ""]
-        .filter(Boolean)
-        .join("，")
-    );
-  };
-
-  // 在面板里直接改一份文档的字（点开以后右上角的“改”）：存回原来那一条，名字不变，单子上的字数、改的时间跟着记。
-  // 存法同上面重传同名文件覆盖的那一路
-  const saveDocText = async (id, text) => {
-    if (typeof text !== "string" || !text.trim() || !memFilesRef.current.some((f) => f.id === id)) return false;
-    const ok = await store.set("kfs2:mem:" + id, text);
-    if (!ok) markStorageFail();
-    const texts = { ...memTextsRef.current, [id]: text };
-    const files = memFilesRef.current.map((x) => (x.id === id ? { ...x, size: text.length, updatedAt: Date.now() } : x));
-    memFilesRef.current = files;
-    memTextsRef.current = texts;
-    setMemFiles(files);
-    setMemTexts(texts);
-    store.set("kfs2:memindex", JSON.stringify(files));
-    setMemNote("改好了");
-    return true;
-  };
-
-  const toggleDoc = (id, on) => {
-    const files = memFilesRef.current.map((f) => (f.id === id ? { ...f, enabled: on } : f));
-    memFilesRef.current = files;
-    setMemFiles(files);
-    store.set("kfs2:memindex", JSON.stringify(files));
-  };
-
-  const deleteDoc = (id) => {
-    const files = memFilesRef.current.filter((f) => f.id !== id);
-    const texts = { ...memTextsRef.current };
-    delete texts[id];
-    memFilesRef.current = files;
-    memTextsRef.current = texts;
-    setMemFiles(files);
-    setMemTexts(texts);
-    store.set("kfs2:memindex", JSON.stringify(files));
-    store.del("kfs2:mem:" + id);
-  };
 
   // ---- 日记本 ----
   // 界面上叫“闲笔集”（卿卿 2026 年 10 月 11 日改的名，入口也从侧栏的格子挪进了“南衙”那张菜单）。
