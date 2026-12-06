@@ -27,7 +27,8 @@ import { GameStrip, GameCardRow, JianghuPanel } from "./game/GameParts.jsx";
 import { createRelay, parseReplyMark, chatTag, resultOk, explainResult, JOBS_KEY, RELAY_KEY, HALTED_KEY } from "./mail.js";
 import { disablePush, resyncPush, watchNotices, probeReply, knockList, clearReplyNotices } from "./push.js";
 import { WEEK, sepLabel, timeAgo } from "./days.js";
-import { newId, fmtChars } from "./util.js";
+import { newId, fmtChars, safeParse } from "./util.js";
+import { useBackup } from "./app/useBackup.js";
 import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, memePic, setMemePic, newMemesFrom, parseReadme } from "./memes.js";
 import { MEME_BOOK_KEY, memePicKey, PIC_SIDE, isOwnMeme, readMemeBook, packMemeBook, withExtras, usable, lookupMeme, settleMemes, addMeme, describeMeme, freeName, nameTaken, dropMemes, frontMemes, parseMemeDesc, MEME_DESC_RULE, memeDescRedo, memeDescDup, MEME_DESC_LEAD } from "./memeBook.js";
 import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "./bookTools.js";
@@ -201,15 +202,7 @@ const DEFAULT_MCPS = [
 const mcpSlug = (name, i) =>
   (name || "mcp").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || `mcp-${i}`;
 
-// ---------- 存档：读写都走 store.js（手机本地存档 + 加密同步到云端） ----------
-
-function safeParse(s, fallback) {
-  try {
-    return JSON.parse(s);
-  } catch (e) {
-    return fallback;
-  }
-}
+// ---------- 存档：读写都走 store.js（手机本地存档 + 加密同步到云端）；safeParse 在 util.js ----------
 
 // ---------- 停键 ----------
 // 等 work；等的工夫里她按了停（signal 是那一回的 AbortSignal），马上抛“停了”（code: "stopped"），不等 work 自己收场。
@@ -561,9 +554,9 @@ export default function App({ account = {} }) {
   const [monthUsage, setMonthUsage] = useState(null);
   const [sync, setSync] = useState({ pending: 0, syncing: false, offline: false, lastSync: 0 });
   const [logoutArmed, setLogoutArmed] = useState(false);
-  const [backupNote, setBackupNote] = useState("");
+  // 账户面板里“备份”那一小节：那行小字、选文件框、导出导入两颗（搬出去单住了，见 app/useBackup.js）
+  const { backupNote, setBackupNote, importRef, exportBackup, importBackup } = useBackup();
   const thumbsRef = useRef({});
-  const importRef = useRef(null);
 
   const scrollRef = useRef(null);
   const taRef = useRef(null);
@@ -5968,67 +5961,7 @@ export default function App({ account = {} }) {
     setTesting(false);
   };
 
-  // ---- 备份 ----
-  const exportBackup = async () => {
-    const data = store.exportAll();
-    const json = JSON.stringify({ app: "kaifengfu", v: 1, exportedAt: new Date().toISOString(), data });
-    const name = `开封府备份-${dayKeyOf(new Date())}.json`;
-    const blob = new Blob([json], { type: "application/json" });
-    try {
-      const file = new File([blob], name, { type: "application/json" });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: "开封府备份" });
-        setBackupNote("备份交给你了，存进 iCloud 或 Dropbox。");
-        return;
-      }
-    } catch (e) {
-      if (e && e.name === "AbortError") return;
-    }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    setBackupNote(`备份已下载：${name}`);
-  };
-
-  // 导入：聊天目录、记忆库目录、日记按天合并，不覆盖眼下的设置
-  const importBackup = async (e) => {
-    const f = e.target.files && e.target.files[0];
-    e.target.value = "";
-    if (!f) return;
-    try {
-      const obj = JSON.parse(await f.text());
-      const data = obj && obj.app === "kaifengfu" ? obj.data : null;
-      if (!data || typeof data !== "object") throw new Error("这不是开封府的备份");
-      let n = 0;
-      for (const [k, v] of Object.entries(data)) {
-        if (typeof v !== "string" || !k.startsWith("kfs2:")) continue;
-        if (k === "kfs2:settings" || k === "kfs2:lastChat" || k.startsWith("kfs2:usage:")) continue;
-        if (k === "kfs2:index" || k === "kfs2:memindex") {
-          const mine = safeParse(await store.get(k), []) || [];
-          const ids = new Set(mine.map((c) => c.id));
-          const merged = mine.concat((safeParse(v, []) || []).filter((c) => c && !ids.has(c.id)));
-          if (k === "kfs2:index") merged.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-          await store.set(k, JSON.stringify(merged));
-        } else if (k.startsWith("kfs2:diary:")) {
-          const mine = safeParse(await store.get(k), {}) || {};
-          await store.set(k, JSON.stringify({ ...(safeParse(v, {}) || {}), ...mine }));
-        } else if ((await store.get(k)) == null || k.startsWith("kfs2:avatar:")) {
-          await store.set(k, v);
-        } else continue;
-        n++;
-      }
-      setBackupNote(`导入了 ${n} 条记录，马上刷新。`);
-      setTimeout(() => window.location.reload(), 900);
-    } catch (x) {
-      setBackupNote("导入没成功：" + ((x && x.message) || x));
-    }
-  };
-
+  // ---- 登出（备份那一小节搬到 app/useBackup.js 去了） ----
   const logout = async () => {
     if (!logoutArmed) {
       setLogoutArmed(true);
