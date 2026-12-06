@@ -182,6 +182,14 @@ html[data-kfs-gap="fill"] {
   --kfs-h: var(--kfs-fill-h);
 }
 
+/* 外壳（对话那一整页、门口那一页）平时铺满：从最顶上起、--kfs-h 那么高。
+   键盘开着的时候 keyboard.js 把 top 和 height 直接写在这一层身上（挪到可视区上、压成可视区那么高），
+   键盘收了把写的抹掉，回到这里。不走变量：变量写在整页顶上的话，一改整页每个元素的样式都要重算（见 keyboard.js） */
+[data-kfs-kbshell] {
+  top: 0;
+  height: var(--kfs-h, 100dvh);
+}
+
 /* 键盘开着（见 keyboard.js）：底下横条被键盘盖住了，不用再让 */
 html[data-kfs-kb] {
   --kfs-sab: 0px;
@@ -240,15 +248,4 @@ html[data-kfs-probe] body {
 }
 html[data-kfs-probe] #root {
   display: none !important;
-}
-
-/* 聊天记录一条一条：键盘开着的时候，露不到屏幕上的不排版、不上色（content-visibility）。
-   对话长了，键盘升降的每一帧外壳变高变矮，原来都要把几百条从头排一遍，一顿一顿（12 月 6 日凌晨她报的）；
-   挂上这个，每一帧只排看得见的十几条。auto 90px：还没露过面的行先按 90 高占位，露过一回浏览器记住它的真高。
-   只在键盘开着（data-kfs-kb，见 keyboard.js）的时候挂：整天挂着的话，占位的估高会把“换一段对话落在最底下”、
-   带惯性的滚动这些带得乱跳（e2e_gesture 四条当场抓住的）；键盘开着的时候人就在最底下打字，正好。
-   Safari 18 起认，不认的老机子当没写 */
-html[data-kfs-kb] .kfs-chat-rows > * {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 90px;
 }

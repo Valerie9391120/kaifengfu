@@ -81,7 +81,8 @@ with sync_playwright() as p:
     # ---- 打字：键盘升起来（可视区剩 447，键盘连上面那一条 405 高） ----
     pa.get_by_placeholder("说话，我听着").tap(); keyboard(pa, 447)
     k = st(pa)
-    ok(k["kb"] and k["focus"] and k["compBottom"] == 447 and k["kbPx"] == f"{H - 447}px", f"键盘升起来：输入框贴在键盘上面（{k['compBottom']}），顺手量了键盘多高（{k['kbPx']}）")
+    # 键盘多高这个数只在键盘收起来的那一下才写到整页顶上（写一回整页重算一回样式，见 keyboard.js）：这里先不看，下面键盘落下去的时候看
+    ok(k["kb"] and k["focus"] and k["compBottom"] == 447, f"键盘升起来：输入框贴在键盘上面（{k['compBottom']}）")
 
     # ---- 键盘开着点笑脸：键盘收下去，面板占着键盘那块地方，按钮那一排不动 ----
     smile(pa)
@@ -89,8 +90,8 @@ with sync_playwright() as p:
     ok(not mid["focus"] and mid["panel"] and mid["btnBottom"] == k["btnBottom"], f"键盘开着点笑脸：输入框不再占着焦点（键盘就落下去了）；键盘还没落下去的那一下面板压着、按钮那一排不动（{mid['btnBottom']} / {k['btnBottom']}）")
     keyboard(pa, None)
     a = st(pa)
-    ok(a["panel"] and not a["kb"] and a["panelH"] == H - 447 and a["panelBottom"] == H and a["btnBottom"] == k["btnBottom"] and a["saved"] == str(H - 447),
-       f"键盘落下去：面板跟键盘一样高（{a['panelH']}），贴到底，按钮那一排还在原地（{a['btnBottom']} / {k['btnBottom']}）；键盘多高记在这台手机上")
+    ok(a["panel"] and not a["kb"] and a["panelH"] == H - 447 and a["panelBottom"] == H and a["btnBottom"] == k["btnBottom"] and a["saved"] == str(H - 447) and a["kbPx"] == f"{H - 447}px",
+       f"键盘落下去：面板跟键盘一样高（{a['panelH']}），贴到底，按钮那一排还在原地（{a['btnBottom']} / {k['btnBottom']}）；键盘多高这时候量好写上（{a['kbPx']}）、记在这台手机上")
     pa.screenshot(path="/tmp/memes_panel.png")
 
     # ---- 面板开着点输入框：键盘升起来那一下面板收起，按钮那一排不动 ----

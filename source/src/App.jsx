@@ -6140,6 +6140,10 @@ export default function App({ account = {} }) {
   // 一条条过一遍，对话长了点一下输入框就一顿一顿（12 月 5 日她报的）。这里把整列记成一份：
   // 底下这些没变的时候 React 认得是同一份，整列跳过。
   // 列里点、长按要办的事不封进这一份里（封进去的是记下来那会儿的旧状态），从 rowsH 里拿当下最新的一套
+  // 外壳刚摆出来：键盘要是正开着，叫 keyboard.js 把这一层也铺到键盘上面（见 keyboard.js 的 kfs-kbcheck）
+  useEffect(() => {
+    window.dispatchEvent(new Event("kfs-kbcheck"));
+  }, []);
   const rowsH = useRef({});
   rowsH.current = { switchVersion, askAgain, playVoice, openPage, follow, call, chatId };
   const rowsView = useMemo(
@@ -6741,7 +6745,9 @@ export default function App({ account = {} }) {
       // 侧栏开着时对话窗被推到右边、伸出外壳三百多像素。overflow: hidden 只是不让手指滚，
       // 程序还是滚得动它（scrollIntoView 这类，测试工具点按钮之前就这么滚过），一滚整页连同弹出面板都歪到一边，不会自己回来。
       // clip 是干脆不当滚动容器；不认 clip 的老浏览器退回类名里的 hidden，再靠下面的 onScroll 挪回去
-      style={{ position: "fixed", top: "var(--kfs-kb-top, 0px)", left: 0, width: "100%", height: "var(--kfs-kb-h, var(--kfs-h, 100dvh))", overflow: "clip", background: T.bg, fontFamily: SANS, color: T.ink }}
+      // top 和 height 不写在这儿：平时的在 input.css（[data-kfs-kbshell]），键盘开着的时候 keyboard.js 直接写在这一层身上
+      data-kfs-kbshell=""
+      style={{ position: "fixed", left: 0, width: "100%", overflow: "clip", background: T.bg, fontFamily: SANS, color: T.ink }}
       onScroll={(e) => {
         const el = e.currentTarget;
         if (e.target === el && (el.scrollLeft || el.scrollTop)) {

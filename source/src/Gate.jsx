@@ -60,12 +60,18 @@ const primary = {
 const link = { fontSize: 12.5, color: INK_SOFT, textDecoration: "underline", textUnderlineOffset: 3 };
 
 function Screen({ children }) {
+  // 这一层刚摆出来：键盘要是正开着，叫 keyboard.js 把它也铺到键盘上面（见 keyboard.js 的 kfs-kbcheck）
+  useEffect(() => {
+    window.dispatchEvent(new Event("kfs-kbcheck"));
+  }, []);
   const theme = useTheme(); // 门口的背景跟着主题走，颜色是 CSS 变量，自己就跟着了
   return (
     <div
       data-kfs-kbfit=""
+      // top 和 height 平时的在 input.css（[data-kfs-kbshell]），键盘开着的时候 keyboard.js 直接写在这一层身上
+      data-kfs-kbshell=""
       className="overflow-hidden flex items-center justify-center"
-      style={{ position: "fixed", top: "var(--kfs-kb-top, 0px)", left: 0, width: "100%", height: "var(--kfs-kb-h, var(--kfs-h, 100dvh))", background: PAPER, fontFamily: SANS, color: INK, padding: "0 20px" }}
+      style={{ position: "fixed", left: 0, width: "100%", background: PAPER, fontFamily: SANS, color: INK, padding: "0 20px" }}
     >
       <img
         key={theme}

@@ -337,9 +337,8 @@ def scroll(browser):
     pa.evaluate("window.dispatchEvent(new CustomEvent('kfs-kb', { detail: { open: true } }))"); pa.wait_for_timeout(300)
     ok(pa.evaluate(GAP) <= 1 and pa.evaluate(BTN)["hidden"], "输入框的键盘弹出来：一下到底")
 
-    # 上面两条只发了个信号，盒子没动。这里照 keyboard.js 的办法真把外壳顶矮、再放回去（--kfs-kb-h），聊天记录的盒子跟着变
-    KB = """(h) => { const r = document.documentElement; if (h) { r.style.setProperty('--kfs-kb-top', '0px'); r.style.setProperty('--kfs-kb-h', h + 'px'); }
-      else { r.style.removeProperty('--kfs-kb-top'); r.style.removeProperty('--kfs-kb-h'); } }"""
+    # 上面两条只发了个信号，盒子没动。这里照 keyboard.js 的办法真把外壳顶矮、再放回去（top、height 直接写在外壳那一层身上），聊天记录的盒子跟着变
+    KB = """(h) => { document.querySelectorAll('[data-kfs-kbshell]').forEach((el) => { el.style.top = h ? '0px' : ''; el.style.height = h ? h + 'px' : ''; }); }"""
     pa.evaluate("document.activeElement && document.activeElement.blur()")
     box0 = pa.evaluate(f"{LIST}.clientHeight")
     pa.evaluate(KB, 552); pa.wait_for_timeout(300)
