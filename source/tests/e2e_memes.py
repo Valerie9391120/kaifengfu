@@ -1,5 +1,5 @@
 # 输入框打字的时候变一行（她 10 月 17 日定的，见开发说明“打字的时候输入框变一行”那节）：键盘或者表情包面板开着，
-# 左边加号、中间打字、右边笑脸和发送，模型、听写收着；打字的框一行一行长高，最高 200（八行上下），按钮待在最底下。
+# 左边加号、中间打字、右边笑脸和发送，模型、手手收着；打字的框一行一行长高，最高 200（八行上下），按钮待在最底下。
 # 表情包面板沉在输入框底下（照微信，卿卿 10 月 17 日要的，见开发说明“表情包面板沉到底下”那节）：
 # 跟输入框连成一整块、贴到屏幕最底，照这台手机的键盘那么高；点笑脸键盘收下去、面板占着键盘那块地方，
 # 点输入框面板收起、键盘出来，换来换去输入框不跳；再点笑脸只收面板、不弹键盘；点聊天记录收起；点一张直接发出去。
@@ -48,7 +48,7 @@ ROW = """() => {
   const r = (b) => b && { l: Math.round(b.left), r: Math.round(b.right), b: Math.round(b.bottom) };
   return { compact: c.hasAttribute('data-compact'), h: Math.round(cr.height - (p ? p.getBoundingClientRect().height + 8 : 0)),
     ta: { l: Math.round(ta.left), r: Math.round(ta.right), t: Math.round(ta.top), b: Math.round(ta.bottom), h: Math.round(ta.height) },
-    plus: r(plus), smile: r(smile), key: r(key), model, mic: !!btn('听写'), scroll: c.querySelector('textarea').scrollHeight > c.querySelector('textarea').clientHeight + 2 };
+    plus: r(plus), smile: r(smile), key: r(key), model, hand: !!(btn('打开触感空间') || btn('关掉触感空间')), scroll: c.querySelector('textarea').scrollHeight > c.querySelector('textarea').clientHeight + 2 };
 }"""
 def row(page): return page.evaluate(ROW)
 def keyboard(page, h):   # h：可视区剩多高（None 是键盘落下去了）
@@ -130,13 +130,13 @@ with sync_playwright() as p:
     # ---- 打字的时候输入框变一行 ----
     pa.evaluate("document.activeElement && document.activeElement.blur()"); keyboard(pa, None)
     r0 = row(pa)
-    ok(not r0["compact"] and r0["model"] and r0["mic"] and r0["ta"]["b"] <= r0["plus"]["b"] - 38,
-       f"不打字的时候：照原来两行，上面打字，下面加号、笑脸、模型、听写、打电话（输入框 {r0['h']} 高）")
+    ok(not r0["compact"] and r0["model"] and r0["hand"] and r0["ta"]["b"] <= r0["plus"]["b"] - 38,
+       f"不打字的时候：照原来两行，上面打字，下面加号、笑脸、模型、手手、打电话（输入框 {r0['h']} 高）")
     pa.get_by_placeholder("说话，我听着").tap(); keyboard(pa, 447)
     r1 = row(pa)
     one_row = r1["plus"]["r"] <= r1["ta"]["l"] and r1["ta"]["r"] <= r1["smile"]["l"] and r1["smile"]["r"] <= r1["key"]["l"] and all(abs(x["b"] - r1["ta"]["b"]) <= 2 for x in (r1["plus"], r1["smile"], r1["key"]))
-    ok(r1["compact"] and one_row and not r1["model"] and not r1["mic"] and r1["h"] <= 58 and r0["h"] - r1["h"] >= 35,
-       f"打字（键盘开着）：变一行，加号｜打字｜笑脸｜打电话，模型、听写收着；输入框 {r0['h']} → {r1['h']} 高")
+    ok(r1["compact"] and one_row and not r1["model"] and not r1["hand"] and r1["h"] <= 58 and r0["h"] - r1["h"] >= 35,
+       f"打字（键盘开着）：变一行，加号｜打字｜笑脸｜打电话，模型、手手收着；输入框 {r0['h']} → {r1['h']} 高")
     pa.get_by_placeholder("说话，我听着").fill("\n".join(f"第{i}行" for i in range(1, 4)))
     pa.wait_for_timeout(200)
     r2 = row(pa)
@@ -153,7 +153,7 @@ with sync_playwright() as p:
     smile(pa)
     keyboard(pa, None)
     r5 = row(pa)
-    ok(not r5["compact"] and r5["model"] and r5["mic"] and r5["h"] == r0["h"], "面板收了、键盘也落下去：回到两行，模型、听写回来")
+    ok(not r5["compact"] and r5["model"] and r5["hand"] and r5["h"] == r0["h"], "面板收了、键盘也落下去：回到两行，模型、手手回来")
 
     # ---- 打字的时候点挨着输入框的那一条：一下就点着 ----
     # （手指按下去那一刻打字的框就失了焦点；输入框要是当场长高，挨着它的那一条被挤开，松手落在输入框上，那一下白点了：等这一下点完再变回两行）

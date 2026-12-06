@@ -6135,6 +6135,135 @@ export default function App({ account = {} }) {
   // 聊天记录里那行“抄成了提要”的小字：只摆眼下作数的那一份（单子里更早的几份不摆，它们已经被这一份接过去了）
   const liveRecap = useMemo(() => pickRecap(messages, recaps).recap, [messages, recaps]);
   const rows = useMemo(() => buildRows(messages, reveal, stoppedId, liveRecap, moreId), [messages, reveal, stoppedId, liveRecap, moreId]);
+  // ---- 聊天记录那一整列记成一份（rowsView）----
+  // 打字（input）、点进点出输入框（taFocus、compact）、表情包面板这些只动输入区的事，原来也把几百条气泡
+  // 一条条过一遍，对话长了点一下输入框就一顿一顿（12 月 5 日她报的）。这里把整列记成一份：
+  // 底下这些没变的时候 React 认得是同一份，整列跳过。
+  // 列里点、长按要办的事不封进这一份里（封进去的是记下来那会儿的旧状态），从 rowsH 里拿当下最新的一套
+  const rowsH = useRef({});
+  rowsH.current = { switchVersion, askAgain, playVoice, openPage, follow, call, chatId };
+  const rowsView = useMemo(
+    () =>
+      rows.map((row) => {
+        if (row.type === "sep") {
+          return (
+            <div key={row.key} className="text-center" style={{ fontSize: 11.5, color: T.inkFaint, margin: "16px 0 4px" }}>
+              {sepLabel(row.ts, now)}
+            </div>
+          );
+        }
+        if (row.type === "notice") {
+          // 改名字的提示用他现在的头像
+          const r = row.kind === "rename" || row.kind === "wake" ? { ...row, av: avatars.him } : row;
+          return <NoticeRow key={row.key} row={r} animate={row.msg.ts >= listMount.current} />;
+        }
+        if (row.type === "ctrl") {
+          return (
+            <CtrlRow
+              key={row.key}
+              row={row}
+              busy={loading}
+              onPrev={() => rowsH.current.switchVersion(row.msg.id, -1)}
+              onNext={() => rowsH.current.switchVersion(row.msg.id, 1)}
+            />
+          );
+        }
+        if (row.type === "tools") {
+          // “用了 tavily”那一行；他翻了日记的那一行（kind: diary，见 diaryTools.js）也是这个样子
+          return (
+            <div key={row.key} className={row.kind === "diary" ? "kfs-diary-note" : undefined} style={{ marginLeft: 42, marginTop: 8, fontSize: 11.5, color: T.inkFaint }}>
+              {row.text}
+            </div>
+          );
+        }
+        if (row.type === "lot") {
+          // 她从秘戏钱匣里丢进来的一签（见 qx/LotRow.jsx）
+          return <LotRow key={row.key} msg={row.msg} animate={row.msg.ts >= listMount.current} />;
+        }
+        if (row.type === "pindou") {
+          // 她从拼豆作里发给他的一幅（见 pindou/PindouRow.jsx）
+          return <PindouRow key={row.key} msg={row.msg} animate={row.msg.ts >= listMount.current} />;
+        }
+        if (row.type === "game") {
+          // 江湖棋局：他这一步下了什么（掷了几点、走到哪、花了几两，见 game/jianghu.js 的 cardsOf）
+          return <GameCardRow key={row.key} text={row.text} animate={row.msg.ts >= listMount.current} />;
+        }
+        if (row.type === "stopped" || row.type === "more") {
+          // 她按停作废的那一句底下：一行小字，点了照眼下的对话让那边的我回（样子照原来他回话底下那颗“重新回答”，那一颗 10 月 13 日夜里拿掉了）。
+          // 江湖棋局里他说到一半的那一步（停了的、没人接着要的）：摆在他那一边，点了他接着说
+          const his = row.msg.role === "him";
+          return (
+            <div key={row.key} className={`kfs-in flex ${his ? "justify-start" : "justify-end"}`} style={{ marginTop: 2, [his ? "marginLeft" : "marginRight"]: 36 }}>
+              <button onClick={() => rowsH.current.askAgain()} className={`kfs-tap ${row.type === "more" ? "kfs-more" : "kfs-stopped"}`} style={{ padding: "6px 6px", fontSize: 12, color: T.inkSoft }}>
+                {row.type === "more" ? "还没说完，点这里让我接着说" : "停了，点这里让我回"}
+              </button>
+            </div>
+          );
+        }
+        if (row.type === "recap") {
+          return <RecapRow key={row.key} onOpen={() => setRecapView(row.recap)} />;
+        }
+        if (row.type === "ask") {
+          // 他弹给她的选项卡：一行“他问了你 N 个问题 · 点开答”，点了卡片再浮出来；答完了“已答”（见 chat/AskCard.jsx）
+          return (
+            <AskRow
+              key={row.key}
+              n={(row.item.qs || []).length}
+              done={!!row.item.done}
+              animate={row.msg.ts >= listMount.current}
+              onOpen={() => {
+                if (rowsH.current.call || isFoxChat(rowsH.current.chatId)) return;
+                setAskView({ msgId: row.msg.id, idx: row.idx });
+              }}
+              // 长按出的是他这一条的菜单（重新回答），跟长按他的气泡一样
+              onLongPress={(rect) => {
+                if (isFoxChat(rowsH.current.chatId)) return;
+                setMenu({ row: { ...row, role: "him" }, rect });
+              }}
+            />
+          );
+        }
+        if (row.type === "thinking") {
+          return (
+            <ThinkingRow
+              key={row.key}
+              msg={row.msg}
+              text={row.text}
+              open={!!openThinking[row.open || row.msg.id]}
+              onToggle={() => {
+                rowsH.current.follow.loose(); // 她自己点开的：聊天记录变高了不是新话来了，别把刚点开的字带走
+                const k = row.open || row.msg.id; // 一回里好几张的，一张一张各自开合
+                setOpenThinking((o) => ({ ...o, [k]: !o[k] }));
+              }}
+            />
+          );
+        }
+        return (
+          <BubbleRow
+            key={row.key}
+            row={row}
+            avatars={avatars}
+            animate={row.msg.ts >= listMount.current}
+            imgs={imgs}
+            docs={docs}
+            voices={voices}
+            heard={heard}
+            playing={playing}
+            onVoice={(k) => rowsH.current.playVoice(k)}
+            onVoiceAgain={(r) => getSpeaker().again(chatIdRef.current, voiceKeyOf(r.msg.id, r.idx), r.item.text)}
+            draws={draws}
+            onDrawAgain={(r) => getPainter().again(chatIdRef.current, drawKeyOf(r.msg.id, r.idx), drawOf(r.item).prompt, r.item.ratio || "")}
+            onOpenPhoto={setViewer}
+            onOpenDoc={setDocView}
+            onOpenPage={(it) => rowsH.current.openPage(it)}
+            onLongPress={(r, rect) => setMenu({ row: r, rect })}
+          />
+        );
+      }),
+    // 这些变了这一列才真会长得不一样：话本身（rows）、主题、分隔行上的钟点（now，半分钟走一格）、头像、
+    // 翻版本那一行的忙闲（loading）、心里话开合、图、文书、语音、听没听过、正放着哪条、画
+    [rows, theme, now, avatars, loading, openThinking, imgs, docs, voices, heard, playing, draws]
+  );
   // 眼下浮着的那张选项卡（见上面 askView）：那一条还在、那一样还是没答的卡，才摆。狐宇宙、打着电话的时候不摆
   const askMsg = askView && !call && !isFoxChat(chatId) ? messages.find((m) => m.id === askView.msgId) : null;
   const askHit = askMsg && Array.isArray(askMsg.items) ? askMsg.items[askView.idx] : null;
@@ -6864,122 +6993,7 @@ export default function App({ account = {} }) {
           )}
           {/* 一条条话都装在这一层里：量它多高，变了就报给 scroll.js（见上面那个量大小的） */}
           <div ref={rowsRef} className="kfs-chat-rows">
-          {rows.map((row) => {
-            if (row.type === "sep") {
-              return (
-                <div key={row.key} className="text-center" style={{ fontSize: 11.5, color: T.inkFaint, margin: "16px 0 4px" }}>
-                  {sepLabel(row.ts, now)}
-                </div>
-              );
-            }
-            if (row.type === "notice") {
-              // 改名字的提示用他现在的头像
-              const r = row.kind === "rename" || row.kind === "wake" ? { ...row, av: avatars.him } : row;
-              return <NoticeRow key={row.key} row={r} animate={row.msg.ts >= listMount.current} />;
-            }
-            if (row.type === "ctrl") {
-              return (
-                <CtrlRow
-                  key={row.key}
-                  row={row}
-                  busy={loading}
-                  onPrev={() => switchVersion(row.msg.id, -1)}
-                  onNext={() => switchVersion(row.msg.id, 1)}
-                />
-              );
-            }
-            if (row.type === "tools") {
-              // “用了 tavily”那一行；他翻了日记的那一行（kind: diary，见 diaryTools.js）也是这个样子
-              return (
-                <div key={row.key} className={row.kind === "diary" ? "kfs-diary-note" : undefined} style={{ marginLeft: 42, marginTop: 8, fontSize: 11.5, color: T.inkFaint }}>
-                  {row.text}
-                </div>
-              );
-            }
-            if (row.type === "lot") {
-              // 她从秘戏钱匣里丢进来的一签（见 qx/LotRow.jsx）
-              return <LotRow key={row.key} msg={row.msg} animate={row.msg.ts >= listMount.current} />;
-            }
-            if (row.type === "pindou") {
-              // 她从拼豆作里发给他的一幅（见 pindou/PindouRow.jsx）
-              return <PindouRow key={row.key} msg={row.msg} animate={row.msg.ts >= listMount.current} />;
-            }
-            if (row.type === "game") {
-              // 江湖棋局：他这一步下了什么（掷了几点、走到哪、花了几两，见 game/jianghu.js 的 cardsOf）
-              return <GameCardRow key={row.key} text={row.text} animate={row.msg.ts >= listMount.current} />;
-            }
-            if (row.type === "stopped" || row.type === "more") {
-              // 她按停作废的那一句底下：一行小字，点了照眼下的对话让那边的我回（样子照原来他回话底下那颗“重新回答”，那一颗 10 月 13 日夜里拿掉了）。
-              // 江湖棋局里他说到一半的那一步（停了的、没人接着要的）：摆在他那一边，点了他接着说
-              const his = row.msg.role === "him";
-              return (
-                <div key={row.key} className={`kfs-in flex ${his ? "justify-start" : "justify-end"}`} style={{ marginTop: 2, [his ? "marginLeft" : "marginRight"]: 36 }}>
-                  <button onClick={askAgain} className={`kfs-tap ${row.type === "more" ? "kfs-more" : "kfs-stopped"}`} style={{ padding: "6px 6px", fontSize: 12, color: T.inkSoft }}>
-                    {row.type === "more" ? "还没说完，点这里让我接着说" : "停了，点这里让我回"}
-                  </button>
-                </div>
-              );
-            }
-            if (row.type === "recap") {
-              return <RecapRow key={row.key} onOpen={() => setRecapView(row.recap)} />;
-            }
-            if (row.type === "ask") {
-              // 他弹给她的选项卡：一行“他问了你 N 个问题 · 点开答”，点了卡片再浮出来；答完了“已答”（见 chat/AskCard.jsx）
-              return (
-                <AskRow
-                  key={row.key}
-                  n={(row.item.qs || []).length}
-                  done={!!row.item.done}
-                  animate={row.msg.ts >= listMount.current}
-                  onOpen={() => {
-                    if (call || isFoxChat(chatId)) return;
-                    setAskView({ msgId: row.msg.id, idx: row.idx });
-                  }}
-                  // 长按出的是他这一条的菜单（重新回答），跟长按他的气泡一样
-                  onLongPress={(rect) => {
-                    if (isFoxChat(chatId)) return;
-                    setMenu({ row: { ...row, role: "him" }, rect });
-                  }}
-                />
-              );
-            }
-            if (row.type === "thinking") {
-              return (
-                <ThinkingRow
-                  key={row.key}
-                  msg={row.msg}
-                  text={row.text}
-                  open={!!openThinking[row.open || row.msg.id]}
-                  onToggle={() => {
-                    follow.loose(); // 她自己点开的：聊天记录变高了不是新话来了，别把刚点开的字带走
-                    const k = row.open || row.msg.id; // 一回里好几张的，一张一张各自开合
-                    setOpenThinking((o) => ({ ...o, [k]: !o[k] }));
-                  }}
-                />
-              );
-            }
-            return (
-              <BubbleRow
-                key={row.key}
-                row={row}
-                avatars={avatars}
-                animate={row.msg.ts >= listMount.current}
-                imgs={imgs}
-                docs={docs}
-                voices={voices}
-                heard={heard}
-                playing={playing}
-                onVoice={playVoice}
-                onVoiceAgain={(r) => getSpeaker().again(chatIdRef.current, voiceKeyOf(r.msg.id, r.idx), r.item.text)}
-                draws={draws}
-                onDrawAgain={(r) => getPainter().again(chatIdRef.current, drawKeyOf(r.msg.id, r.idx), drawOf(r.item).prompt, r.item.ratio || "")}
-                onOpenPhoto={setViewer}
-                onOpenDoc={setDocView}
-                onOpenPage={openPage}
-                onLongPress={(r, rect) => setMenu({ row: r, rect })}
-              />
-            );
-          })}
+          {rowsView}
           {typing && <TypingRow avatars={avatars} />}
           {errorNote && !loading && lapAsk && lapAsk.note === errorNote ? (
             <LapAsk note={errorNote} regen={lapAsk.kind === "regen"} onApi={() => lapGo(true)} onAgain={() => lapGo(false)} />
