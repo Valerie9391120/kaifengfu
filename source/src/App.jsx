@@ -8,7 +8,7 @@ import { createPainter } from "./painter.js";
 import { MOTTO_KEY, MOTTO_LAST, DEFAULT_MOTTO, parseMotto, pickMotto, poolAt, fillMotto, mottoLines, readMotto, packMotto, describeMotto } from "./motto.js";
 import { MottoPanel } from "./panels/MottoPanel.jsx";
 import { AvatarBook } from "./panels/AvatarBook.jsx";
-import { BOOK_KEY, picKey, readBook, packBook, addEntry, dropEntry, renameEntry } from "./avatarBook.js";
+import { BOOK_KEY } from "./avatarBook.js";
 import { HisBook } from "./panels/HisBook.jsx";
 import { HIS_BOOK_KEY, hisPicKey, loadHisBook, packHisBook, addHis, dropHis, renameHis, describeHisEntry, parseDesc, descRule, descRedo, descLead, described, settleHisAvatar, hisAvatarOk, leanAv, fatAv, avOfItem } from "./hisBook.js";
 import { openProbe } from "./probe.js";
@@ -30,6 +30,7 @@ import { WEEK, sepLabel, timeAgo } from "./days.js";
 import { newId, fmtChars, safeParse } from "./util.js";
 import { useBackup } from "./app/useBackup.js";
 import { useMemoryLib } from "./app/useMemoryLib.js";
+import { useAvatarBook } from "./app/useAvatarBook.js";
 import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, memePic, setMemePic, newMemesFrom, parseReadme } from "./memes.js";
 import { MEME_BOOK_KEY, memePicKey, PIC_SIDE, isOwnMeme, readMemeBook, packMemeBook, withExtras, usable, lookupMeme, settleMemes, addMeme, describeMeme, freeName, nameTaken, dropMemes, frontMemes, parseMemeDesc, MEME_DESC_RULE, memeDescRedo, memeDescDup, MEME_DESC_LEAD } from "./memeBook.js";
 import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "./bookTools.js";
@@ -272,8 +273,6 @@ export default function App({ account = {} }) {
   const [avatars, setAvatars] = useState({ her: null, him: HIS_DEFAULT });
   const avatarsRef = useRef({ her: null, him: HIS_DEFAULT });
   // 头像册：她存好的头像（见 avatarBook.js）。相册选的那几张，图另外一条一条存着，读单子的时候取回来
-  const [book, setBook] = useState([]);
-  const bookRef = useRef([]);
   // 他的头像册：她给他攒的头像，他换头像只从这里挑（见 hisBook.js）。hisBusy 是正叫他写描述的那几张，hisErr 是没写成的缘故
   const [hisBook, setHisBook] = useState([]);
   const hisBookRef = useRef([]);
@@ -649,6 +648,8 @@ export default function App({ account = {} }) {
   // 万岁殿（记忆库）：单子、各份的字、面板上那行小字，上传、改、开关、删（搬出去单住了，见 app/useMemoryLib.js）。
   // 开机、别的设备改了以后往里灌（setMemFiles、setMemTexts），寄名帖的几处从 memFilesRef、memTextsRef 里取
   const { memFiles, setMemFiles, memFilesRef, memTexts, setMemTexts, memTextsRef, memNote, setMemNote, uploadDocs, saveDocText, toggleDoc, deleteDoc } = useMemoryLib({ markStorageFail });
+  // 她的头像册：册子里那几张，读、添、删、改名（搬出去单住了，见 app/useAvatarBook.js）
+  const { book, loadBook, addToBook, dropFromBook, renameInBook } = useAvatarBook({ markStorageFail });
 
   // ---- 昵称：从存档里读（开机时、别的设备改了以后） ----
   const loadNames = async () => {
@@ -5017,51 +5018,6 @@ export default function App({ account = {} }) {
     messagesRef.current = next;
     setMessages(next);
     saveChat(chatIdRef.current, next);
-  };
-
-  // ---- 头像册 ----
-  const loadBook = async () => {
-    const idx = readBook(await store.get(BOOK_KEY));
-    const list = await Promise.all(
-      idx.map(async (e) => {
-        if (!e.pic) return e;
-        const data = await store.get(picKey(e.id));
-        return typeof data === "string" && data.startsWith("data:image/") ? { ...e, av: { type: "upload", data } } : e;
-      })
-    );
-    bookRef.current = list;
-    setBook(list);
-  };
-  const saveBook = (list) => {
-    bookRef.current = list;
-    setBook(list);
-    store.set(BOOK_KEY, packBook(list)).then((ok) => {
-      if (!ok) markStorageFail();
-    });
-  };
-  // 存进册子：相册选的图先单独存一条，再存单子
-  const addToBook = (av, label) => {
-    const r = addEntry(bookRef.current, av, label, newId());
-    if (!r) return false;
-    if (r.entry.pic) {
-      store.set(picKey(r.entry.id), r.entry.av.data).then((ok) => {
-        if (!ok) markStorageFail();
-      });
-    }
-    saveBook(r.list);
-    return true;
-  };
-  // 从册子里删掉：只是册子里没有它了，正用着的头像不动
-  const dropFromBook = (id) => {
-    const e = bookRef.current.find((x) => x.id === id);
-    if (!e) return;
-    saveBook(dropEntry(bookRef.current, id));
-    if (e.pic) store.del(picKey(id));
-  };
-
-  const renameInBook = (id, label) => {
-    const next = renameEntry(bookRef.current, id, label);
-    if (next) saveBook(next);
   };
 
   // ---- 他的头像册（见 hisBook.js、panels/HisBook.jsx）----
