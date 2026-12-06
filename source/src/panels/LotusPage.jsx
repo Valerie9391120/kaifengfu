@@ -1,6 +1,6 @@
 import { BackBtn } from "../ui/BackBtn.jsx";
 import { useEffect, useRef } from "react";
-import { safeTopPx } from "../ui/parts.jsx";
+import { safeTopPx, safeBottomPx } from "../ui/parts.jsx";
 
 /* global __KFS_LOTUS__ */
 // 并蒂莲（卿卿 2026 年 10 月 12 日要的，那一页是项目外的 Claude 做的，她拿来放进开封府）。
@@ -44,7 +44,7 @@ export function LotusPage({ theme, onClose }) {
     } catch (e) {}
     if (!root) return;
     root.style.setProperty("--safe-t", safeTopPx() + "px");
-    root.style.setProperty("--safe-b", px("var(--kfs-sab)") + "px");
+    root.style.setProperty("--safe-b", safeBottomPx() + "px");
     root.style.setProperty("--safe-l", px("env(safe-area-inset-left)") + "px");
     root.style.setProperty("--safe-r", px("env(safe-area-inset-right)") + "px");
   };

@@ -1,7 +1,7 @@
 import { BackBtn } from "../ui/BackBtn.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { hangWenkai } from "../ui/wenkai.js";
-import { safeTopPx } from "../ui/parts.jsx";
+import { safeTopPx, safeBottomPx } from "../ui/parts.jsx";
 import { newId } from "../util.js";
 import { loadS2T } from "../cangyin/CangyinPage.jsx";
 import { localDay } from "../room.js";
@@ -155,7 +155,7 @@ export function DeskPage({ msgs, read, garden, dressing, closet = null, hidden =
       if (w) w.postMessage(m, "*"); // 框是隔开的，来路是 null，只能写 *；认人靠的是只回带着暗号的那几句
     } catch (e) {}
   };
-  const setup = () => post({ desk: "setup", top: safeTopPx(), bottom: px("var(--kfs-sab)"), left: px("env(safe-area-inset-left)"), right: px("env(safe-area-inset-right)") });
+  const setup = () => post({ desk: "setup", top: safeTopPx(), bottom: safeBottomPx(), left: px("env(safe-area-inset-left)"), right: px("env(safe-area-inset-right)") });
   const data = () => {
     const L = latest.current;
     post({

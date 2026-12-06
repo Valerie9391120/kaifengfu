@@ -214,6 +214,22 @@ export function RoundBtn({ onClick, label, active, children }) {
   );
 }
 
+// 底下那根横条要让多高（就是 --kfs-sab，见 input.css）。键盘开着的时候是 0：横条被键盘盖住了。
+// “键盘开着是 0”那一条不写在整页顶上了（见 input.css），在整页上量量不到，所以这里自己认 data-kfs-kb
+export function safeBottomPx() {
+  try {
+    if (document.documentElement.hasAttribute("data-kfs-kb")) return 0;
+    const d = document.createElement("div");
+    d.style.cssText = "position:fixed;top:0;left:0;width:1px;height:var(--kfs-sab);visibility:hidden;pointer-events:none";
+    document.body.appendChild(d);
+    const h = d.getBoundingClientRect().height || 0;
+    d.remove();
+    return h;
+  } catch (e) {
+    return 0;
+  }
+}
+
 // 状态栏有多高（没有刘海区时是 0）
 export function safeTopPx() {
   try {

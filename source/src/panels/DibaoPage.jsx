@@ -1,6 +1,6 @@
 import { BackBtn } from "../ui/BackBtn.jsx";
 import { useEffect, useRef, useState } from "react";
-import { safeTopPx } from "../ui/parts.jsx";
+import { safeTopPx, safeBottomPx } from "../ui/parts.jsx";
 import { store } from "../store.js";
 import { newId } from "../util.js";
 import { dataUrlToPhoto } from "../images.js";
@@ -88,7 +88,7 @@ export function DibaoPage({ now, onBack }) {
         if (w) w.postMessage({ ...m, tk: token.current }, "*"); // 框是隔开的，来路是 null，只能写 *；带着暗号，那一页只认带暗号的
       } catch (e) {}
     };
-    const setup = (withBooks) => post({ db: "setup", safeT: safeTopPx(), safeB: px("var(--kfs-sab)"), ...(withBooks && books ? { books } : {}) });
+    const setup = (withBooks) => post({ db: "setup", safeT: safeTopPx(), safeB: safeBottomPx(), ...(withBooks && books ? { books } : {}) });
     const today = dayOf(now ? new Date(now).getTime() : Date.now());
     (async () => {
       const { desk, kept } = deskOf(listDibao(), today);

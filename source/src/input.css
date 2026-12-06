@@ -190,8 +190,16 @@ html[data-kfs-gap="fill"] {
   height: var(--kfs-h, 100dvh);
 }
 
-/* 键盘开着（见 keyboard.js）：底下横条被键盘盖住了，不用再让 */
-html[data-kfs-kb] {
+/* 键盘开着（见 keyboard.js）：底下横条被键盘盖住了，不用再让。
+   只写在用得着这个数的那几处身上（输入框那一块、弹出面板、侧栏最底下那排、狐宇宙底下那两样、带 data-kfs-kbfit 的几页），
+   不写在整页顶上：写在顶上的话，有横条的手机上这个数一开一合在 34 和 0 之间翻，整页每个元素的样式跟着重算一遍
+   （12 月 6 日凌晨量的：两千行的对话，键盘升、落各多出几百毫秒；没横条的机子上是 0 翻 0，所以先前没量出来）。
+   用 JS 量这个数的几页走 ui/parts.jsx 的 safeBottomPx()，它自己认键盘开没开 */
+html[data-kfs-kb] .kfs-composer,
+html[data-kfs-kb] .kfs-sheet,
+html[data-kfs-kb] .kfs-dock-fade,
+html[data-kfs-kb] .kfs-fox-foot,
+html[data-kfs-kb] [data-kfs-kbfit] {
   --kfs-sab: 0px;
 }
 

@@ -3,7 +3,7 @@
 # 先在 source/ 里 npm run build:test，起好两个服务（同 e2e），再：
 #   python3 tests/perf_kb.py 20 700        # 20 个来回、700 个来回各量一遍（700 个来回是两千行上下）
 # 环境变量：THROTTLE=4（CPU 放慢几倍，装手机）；STEPS=12（键盘升降一路报几回；iOS 多半只在末尾报一两回，用 2）；
-#           SEED_KB=405（装作这台手机早量过键盘多高，日常就是这样）；KFS_BASE 换一个网址可以量别的版本（比如另起一份旧版）
+#           SEED_KB=405（装作这台手机早量过键盘多高，日常就是这样）；SAB=34（装作屏幕底下有横条，iPhone 就是这样）；KFS_BASE 换一个网址可以量别的版本（比如另起一份旧版）
 import json, sys, time, os
 from playwright.sync_api import sync_playwright
 from mailkit import *
@@ -58,6 +58,11 @@ def run(turns, throttle):
         ctx.add_init_script(STUB); ctx.add_init_script(KB)
         if os.environ.get('SEED_KB'): ctx.add_init_script("try { localStorage.setItem('kfs-kb-px', '" + os.environ['SEED_KB'] + "'); } catch (e) {}")
         page = ctx.new_page()
+        # SAB=34：装作屏幕底下有那根横条（iPhone 上 env(safe-area-inset-bottom) 是 34，这边默认是 0）。
+        # 不装的话，“键盘一开横条不用让了”那一下 --kfs-sab 从 0 翻到 0，等于没翻，量不出来
+        sab = int(os.environ.get("SAB", "0"))
+        if sab:
+            ctx.new_cdp_session(page).send("Emulation.setSafeAreaInsetsOverride", {"insets": {"bottom": sab}})
         errs = []
         page.on("pageerror", lambda e: errs.append(str(e)))
         first_time(page)
@@ -66,6 +71,7 @@ def run(turns, throttle):
         cdp.send("Performance.enable")
         if throttle > 1: cdp.send("Emulation.setCPUThrottlingRate", {"rate": throttle})
         out["rows"] = page.evaluate("document.querySelectorAll('.kfs-chat-rows > *').length")
+        out["sab"] = page.evaluate("(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;height:var(--kfs-sab)'; document.body.appendChild(d); const h = d.getBoundingClientRect().height; d.remove(); return h; })()")
         out["dom"] = page.evaluate("document.querySelectorAll('*').length")
         ta = "document.querySelector('.kfs-composer textarea')"
         # 甲：键盘升起（点进输入框，可视区分 12 步变矮到 447）
@@ -105,7 +111,7 @@ if __name__ == "__main__":
     throttle = int(os.environ.get("THROTTLE", "4"))
     for turns in [int(x) for x in sys.argv[1:]] or [20, 700]:
         r = run(turns, throttle)
-        print(f"\n== {turns} 个来回：{r['rows']} 行，页面上 {r['dom']} 个元素（CPU 放慢 {throttle} 倍；单位毫秒）")
+        print(f"\n== {turns} 个来回：{r['rows']} 行，页面上 {r['dom']} 个元素，底下横条让 {r['sab']:g}（CPU 放慢 {throttle} 倍；单位毫秒）")
         for k in ("kb_open", "type10", "kb_close", "meme_open", "meme_close"):
             d = r[k]; print(f"  {k:10s} 脚本 {d['ScriptDuration']:5d}  算样式 {d['RecalcStyleDuration']:5d}  排版 {d['LayoutDuration']:5d}  总 {d['TaskDuration']:5d}")
         if r["errs"]: print("  页面报错：", r["errs"])

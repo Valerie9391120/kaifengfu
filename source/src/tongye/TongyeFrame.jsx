@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { store } from "../store.js";
-import { safeTopPx } from "../ui/parts.jsx";
+import { safeTopPx, safeBottomPx } from "../ui/parts.jsx";
 import { makeServer, TY_KV, TY_LS, onTyChanged } from "./host.js";
 import { JZCFG_KEY } from "../jz/model.js";
 import { geocode, dayWeather } from "../jz/weather.js";
@@ -30,7 +30,7 @@ function px(css) {
   }
 }
 // 刘海、底下那一条：iPhone 上框里的 env(safe-area-inset-*) 都是 0，同页的样式里那几处换成了 --safe-t 这几个（见 tools/tongye.mjs），量好了告诉它
-const safeNow = () => ({ t: safeTopPx(), b: px("var(--kfs-sab)"), l: px("env(safe-area-inset-left)"), r: px("env(safe-area-inset-right)") });
+const safeNow = () => ({ t: safeTopPx(), b: safeBottomPx(), l: px("env(safe-area-inset-left)"), r: px("env(safe-area-inset-right)") });
 
 const newTok = () => {
   try {

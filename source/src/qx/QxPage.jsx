@@ -1,6 +1,6 @@
 import { BackBtn } from "../ui/BackBtn.jsx";
 import { useEffect, useRef, useState } from "react";
-import { safeTopPx } from "../ui/parts.jsx";
+import { safeTopPx, safeBottomPx } from "../ui/parts.jsx";
 import { HIS_NAME } from "../names.js";
 import { newId } from "../util.js";
 import { loadS2T } from "../cangyin/CangyinPage.jsx";
@@ -96,7 +96,7 @@ export function QxPage({ pool, onPool, sendLot, canSend = true, onClose }) {
       empty: !hasLots(L.pool),
       emptyHint: "先在右上角导入签库",
       safeT: safeTopPx(),
-      safeB: px("var(--kfs-sab)"),
+      safeB: safeBottomPx(),
     });
   };
 
