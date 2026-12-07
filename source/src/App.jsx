@@ -91,6 +91,9 @@ import { BOX_KEY, BOX_AUDIO, packEntry, keptText, listEntries, sameVoiceIds, fin
 import { CangyinPage, TRAD_KEY } from "./cangyin/CangyinPage.jsx";
 import { TH_KEY, TH_IMG, THUMB_SIDE, packEntry as packTh, packGone, readEntry as readTh, listEntries as listTh, drawsOf, toCollect, thSub, blanksOf, withBlanks } from "./tuhua.js";
 import { TuhuaPage } from "./panels/TuhuaPage.jsx";
+import { CW_KEY, cwSub, docId as cwDocId, pageId as cwPageId } from "./chongwen.js";
+import { useChongwen } from "./app/useChongwen.js";
+import { ChongwenPage } from "./panels/ChongwenPage.jsx";
 import { DibaoPage, listDibao } from "./panels/DibaoPage.jsx";
 import { dibaoSub, dayOf as dibaoDay, picKey as dibaoPicKey } from "./dibao.js";
 import { CallPage } from "./call/CallPage.jsx";
@@ -780,6 +783,7 @@ export default function App({ account = {} }) {
 
       refreshBox();
       refreshTh();
+      cw.refresh(); // 崇文院收着的那几份
       refreshFox();
       refreshQx();
       refreshTouchLib(); // 触感空间的说法库
@@ -858,6 +862,9 @@ export default function App({ account = {} }) {
       if (has(TH_KEY)) refreshTh();
       // 别的设备画好的图同步来了（那台设备要是还没有图画院，它不收）：下回点开图画院再翻一遍
       if (has("kfs2:img:draw.")) thSwept.current = false;
+      // 崇文院：别的设备收了、改了名字、删了；别的设备上聊的对话、做的网页同步来了（那台要是还没有崇文院，它不收）：下回再翻一遍
+      if (has(CW_KEY)) cw.refresh();
+      if (has("kfs2:chat:") || has(PAGE_KEY)) cw.rearm();
       // 狐宇宙：闹钟写了心跳
       if (has(FOX_STATE)) refreshFox();
       // 秘戏钱匣：别的设备导了签库、删了加了签、改了抽哪几样
@@ -1094,6 +1101,8 @@ export default function App({ account = {} }) {
     // 他在这段对话里画的画：先收进图画院（还没收的），大图拷一份过来，再删（卿卿 10 月 30 日定的：删了对话，图画院里的还在）
     await collectDraws(old, id);
     await keepThImgs(old);
+    // 他在这段对话里写的文档、做的网页：先收进崇文院（还没收的），再删（规矩同图画院：删了对话，崇文院里的还在）
+    await cw.collect(old, id);
     collectImgIds(old).forEach((imgId) => store.del("kfs2:img:" + imgId));
     collectDocIds(old).forEach((docId) => store.del(DOC_KEY + docId));
     // 他在这段对话里（连同翻过去的那些版本）念过的语音：一起删；还没念的不念了，正念着的那一问掐掉
@@ -1943,7 +1952,10 @@ export default function App({ account = {} }) {
   };
   // 点开南衙：翻一遍（那一行的小字要写“几张还没画”）
   useEffect(() => {
-    if (sheet === "nanya") scanBlanks();
+    if (sheet === "nanya") {
+      scanBlanks();
+      cw.sweep(); // 崇文院那一行的小字写“收了几份”：有崇文院以前写的先补收进来
+    }
   }, [sheet]);
   // 眼下还空白的那几张：收进来了的、说过不要的（图画院里有了那一条）、对话删了的不算
   const blanksNow = () => thBlanks.filter((b) => store.peek(TH_KEY + b.id) == null && (b.chat === FOX_CHAT || indexRef.current.some((c) => c.id === b.chat)));
@@ -1963,6 +1975,10 @@ export default function App({ account = {} }) {
     if (store.peek(TH_IMG + id) != null) await store.del(TH_IMG + id);
     refreshTh();
   };
+
+  // ---- 崇文院（见 chongwen.js、开发说明“崇文院”那节）：他写的文档、做的网页都收在这儿。接线住在 app/useChongwen.js ----
+  // openPage 在后头才定义，包一层到点的时候再取
+  const cw = useChongwen({ messages, chatId, indexRef, chatIdRef, messagesRef, setDocView, setToast, openPage: (it) => openPage(it) });
 
   // 长按他的语音条“存入藏音匣”：念好的声音整份拷一份（删了对话也还在），字是转出来的那些（标签摘干净）；
   // 存过的那一条，同一个地方写“移出藏音匣”
@@ -2960,6 +2976,8 @@ export default function App({ account = {} }) {
       if (store.peek(TH_KEY + k) != null) store.del(TH_KEY + k);
     });
     if (unpainted.length) refreshTh();
+    // 没蹦到的那几样里的文书、网页：一落地就收进了崇文院的，一起拿掉（同上：她没看见他说出来的，不算他写的）
+    cw.unsay(out.dropped.map((it, i) => (it.type === "doc" ? cwDocId(msgId, kept + i) : it.type === "page" && it.page ? cwPageId(it.page) : "")).filter(Boolean));
     const av = out.dropped.find((it) => it.type === "avatar");
     // 换之前那张记的是不带图的（见 hisBook.js 的 leanAv）：图从册子里补上；册子里已经没有那一张了，就回默认的
     if (av && sameAv(avatarsRef.current.him || null, avOfItem(av))) {
@@ -6439,7 +6457,7 @@ export default function App({ account = {} }) {
       return (
         <Sheet title="南衙" onClose={() => setSheet(null)}>
           <NanyaPanel
-            subs={{ fox: foxSub({ on: wakeOn(settings), state: foxState, now: now.getTime() }), diary: diarySub, jianghu: nanyaSub(latestGame() && latestGame().board), voicebox: boxSub(boxList.length), tuhua: thSub(thList.length, blanksNow().length), gazette: dibaoSub(listDibao(), dibaoDay(now.getTime())), qx: hasLots(qxPool) ? `签库里 ${poolSize(qxPool)} 条签` : "签库还空着", pindou: PD_SUB }}
+            subs={{ fox: foxSub({ on: wakeOn(settings), state: foxState, now: now.getTime() }), diary: diarySub, jianghu: nanyaSub(latestGame() && latestGame().board), voicebox: boxSub(boxList.length), tuhua: thSub(thList.length, blanksNow().length), chongwen: cwSub(cw.list.length), gazette: dibaoSub(listDibao(), dibaoDay(now.getTime())), qx: hasLots(qxPool) ? `签库里 ${poolSize(qxPool)} 条签` : "签库还空着", pindou: PD_SUB }}
             open={{
               // 狐宇宙：菜单、侧栏收起，盖上他屋里那一层（一张书案，见 desk/DeskPage.jsx）；原来那一页（狐宇宙那段对话）成了案上信笺里的信匣
               fox: openDesk,
@@ -6461,6 +6479,12 @@ export default function App({ account = {} }) {
                 setThOpen(true);
                 sweepTh();
                 scanBlanks();
+              },
+              // 崇文院：菜单收起，那一页滑进来；左上角返回回到侧栏（同图画院）。进来的时候翻一遍还没收的
+              chongwen: () => {
+                setSheet(null);
+                cw.setOpen(true);
+                cw.sweep();
               },
               // 邸报：菜单收起，那一层盖上来（她做的札子，见 panels/DibaoPage.jsx）；左上角箭头回到侧栏（同图画院）。聊天里正放着的语音停下
               gazette: () => {
@@ -7158,6 +7182,7 @@ export default function App({ account = {} }) {
       {dibaoOpen && <DibaoPage now={now} onBack={() => setDibaoOpen(false)} />}
 
       {thOpen && <TuhuaPage entries={withBlanks(thList, blanksNow())} imgOf={thImgOf} now={now} onBack={() => setThOpen(false)} onRemove={dropTh} onRename={renameTh} states={draws} onPaint={paintTh} />}
+      {cw.open && <ChongwenPage entries={cw.list} now={now} onBack={() => cw.setOpen(false)} onOpen={cw.openOne} onRemove={cw.drop} onRename={cw.rename} />}
 
       {historyOpen && (
         <HistoryPage

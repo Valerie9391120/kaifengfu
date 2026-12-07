@@ -156,6 +156,15 @@ const ICON_PATHS = {
     </>
   ),
   // 图画院（见 panels/TuhuaPage.jsx）：一幅挂起来的画轴，上头一根绳，轴上两道杆，画里一座山、一个太阳
+  // 崇文院（南衙里那一行，见 chongwen.js）：一册线装书——左边一道书脊、四针订线，封面上贴一条题签
+  book: (
+    <>
+      <rect x="5" y="3.5" width="14" height="17" rx="1.6" />
+      <path d="M8.4 3.5v17" />
+      <path d="M5 7.2h3.4M5 10.6h3.4M5 13.9h3.4M5 17.2h3.4" />
+      <rect x="12.4" y="6.6" width="3.4" height="7.6" rx="0.6" />
+    </>
+  ),
   scroll: (
     <>
       <path d="M9.4 4.6 12 2.5l2.6 2.1" />
