@@ -62,7 +62,7 @@ def run():
         # ================= 刚开始：空的 =================
         r0 = open_cw(pa)
         names = [r["name"] for r in r0]
-        ok("崇文院" in names and names.index("崇文院") == names.index("图画院") + 1, f"南衙里有“崇文院”这一行，挨在图画院后头（{names}）")
+        ok("崇文院" in names and names.index("崇文院") == names.index("图画院") - 1 and names.index("崇文院") == names.index("藏音匣") + 1, f"南衙里有“崇文院”这一行，排在藏音匣后面、图画院前面（{names}）")
         ok(sub_of(r0) == "还空着", f"一份都没有的时候，那一行的小字写“还空着”（{sub_of(r0)}）")
         ok(pa.locator(".kfs-cw-empty").inner_text().startswith("还空着") and len(rows(pa)) == 0, "点进去：一页空的，写着他写了、做了会自己收进来")
         tabs = pa.evaluate(TABS)
@@ -245,6 +245,48 @@ def run():
         r3 = nanya(pa)
         ok(sub_of(r3) == "收了 6 份", f"南衙那一行还是六份（{sub_of(r3)}）")
         shot(pa, "8_nanya")
+
+        # ================= 左滑：让出垃圾桶，点两下才删（12 月 7 日添的，同头像册） =================
+        pa.locator(".kfs-nanya-row", has_text="崇文院").click()
+        pa.locator(".kfs-cw").wait_for(timeout=5000); pa.wait_for_timeout(900)
+        def swipe(cid, dx):
+            b = row(pa, cid).bounding_box()
+            x, y = b["x"] + b["width"] * 0.6, b["y"] + b["height"] / 2
+            pa.mouse.move(x, y); pa.mouse.down(); pa.mouse.move(x + dx, y, steps=6); pa.mouse.up(); pa.wait_for_timeout(450)
+        def state(cid):
+            return pa.evaluate("""(id) => { const r = document.querySelector('.kfs-cw-row[data-cw="' + id + '"]'); const it = r.closest('.kfs-cw-item'); const bin = it.querySelector('.kfs-cw-bin'); const c = r.getBoundingClientRect();
+              return { open: it.dataset.open === '1', bin: bin.textContent, binOn: getComputedStyle(bin).pointerEvents !== 'none', gap: Math.round(it.getBoundingClientRect().right - c.right), left: Math.round(c.left) }; }""", cid)
+        s0 = state("d.n1m.0")
+        swipe("d.n1m.0", -90)
+        s1 = state("d.n1m.0")
+        ok(not s0["open"] and s0["gap"] == 0 and not s0["binOn"] and s1["open"] and s1["gap"] == 56 and s1["binOn"] and s1["left"] == s0["left"],
+           f"往左划一行：右边让开一截露出垃圾桶，左边的图标和名字不动（让开 {s0['gap']} → {s1['gap']}，左边 {s0['left']} → {s1['left']}）")
+        shot(pa, "9_swipe")
+        row(pa, "d.n1m.0").click(); pa.wait_for_timeout(500)
+        ok(not state("d.n1m.0")["open"] and pa.locator(".kfs-doc-title").count() == 0 and len(rows(pa)) == 6, "开着的时候点那一行：只是收回去，不点开、也没删")
+        swipe("d.n1m.0", -90); swipe("p.o2m.0", -90)
+        ok(not state("d.n1m.0")["open"] and state("p.o2m.0")["open"], "划开一行再去划另一行：前一行收回去")
+        swipe("p.o2m.0", 90)
+        ok(not state("p.o2m.0")["open"], "往右划回去：收了")
+        swipe("p.o2m.0", -90)
+        pa.get_by_role("tab", name=re.compile("^文书")).click(); pa.wait_for_timeout(300)
+        pa.get_by_role("tab", name=re.compile("^全部")).click(); pa.wait_for_timeout(300)
+        ok(not state("p.o2m.0")["open"] and len(rows(pa)) == 6, "换一颗筛的：开着的那一行收回去")
+        swipe("d.n1m.0", -90)
+        pa.locator('.kfs-cw-item[data-open="1"] .kfs-cw-bin').click(); pa.wait_for_timeout(350)
+        s2 = state("d.n1m.0")
+        ok(s2["open"] and s2["bin"] == "再点一次删掉" and s2["gap"] == 124 and len(rows(pa)) == 6, f"点垃圾桶：变成“再点一次删掉”，还没删（{s2['bin']}）")
+        shot(pa, "10_swipe_armed")
+        pa.locator('.kfs-cw-item[data-open="1"] .kfs-cw-bin').click(); pa.wait_for_timeout(600)
+        gone = entry(pa, "d.n1m.0")
+        ok("d.n1m.0" not in [x["id"] for x in rows(pa)] and len(rows(pa)) == 5 and gone and gone.get("gone") is True and pa.evaluate(KV, "kfs2:cwt:d.n1m.0") is None,
+           "再点一次：这一份删了（留着“她删了”的记号，拷过来的字删掉），跟长按菜单里删的是同一个删法")
+        ok([t["t"] for t in pa.evaluate(TABS)] == ["全部5", "文书3", "网页2"] and pa.locator('.kfs-cw-item[data-open="1"]').count() == 0, "顶上的数跟着少一份；没有哪一行还开着")
+        long_press(pa, row(pa, "d.o1m.1"))
+        ok(pa.evaluate("[...document.querySelectorAll('.kfs-cw-menu button')].map((b) => b.textContent)") == ["改名字", "删掉这份"], "长按照旧出那张小菜单（改名字还从这儿走）")
+        pa.locator(".kfs-cw-menu").click(position={"x": 5, "y": 5}); pa.wait_for_timeout(600)
+        back(pa)
+        ok(sub_of(nanya(pa)) == "收了 5 份", "南衙那一行少了一份")
 
         ok(not errs, "页面没有报错" + (f"：{errs[:2]}" if errs else ""))
         browser.close()

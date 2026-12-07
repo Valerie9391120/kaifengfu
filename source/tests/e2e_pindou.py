@@ -183,7 +183,7 @@ def run(browser):
     rows = pg.evaluate(NANYA)
     names = [r["name"] for r in rows]
     pd = next((r for r in rows if r["name"] == "拼豆作"), None)
-    ok(pd and names.index("拼豆作") == names.index("秘戏钱匣") + 1 and names.index("拼豆作") < names.index("网易云"), f"南衙里多一行“拼豆作”，排在秘戏钱匣后面、还没盖好的那两行前面（{names}）")
+    ok(pd and names.index("拼豆作") == names.index("图画院") + 1 and names.index("拼豆作") == names.index("秘戏钱匣") - 1, f"南衙里有“拼豆作”那一行，排在图画院后面、秘戏钱匣前面（12 月 7 日重排的）（{names}）")
     ok(pd and pd["sub"] == "文思院出品" and pd["shapes"] == ["circle"] * 4, f"那一行：小字“文思院出品”，图标是四颗豆子（{pd}）")
     ok(not got, "点之前没去下载那一页")
     shot(pg, "pd_1_nanya")

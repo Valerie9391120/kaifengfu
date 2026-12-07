@@ -251,7 +251,7 @@ def run(browser):
     # ---- 南衙：罗浮梦那一行拿掉了（梦库、梦廊在案上的锦盒里） ----
     open_nanya(pg)
     names = [r["name"] for r in pg.evaluate(NANYA)]
-    ok("罗浮梦" not in names and names[:2] == ["狐宇宙", "闲笔集"] and len(names) == 10, f"南衙里没有罗浮梦那一行了（{names}）")
+    ok("罗浮梦" not in names and names[:2] == ["狐宇宙", "闲笔集"] and len(names) == 9, f"南衙里没有罗浮梦那一行了（{names}）")
     shot(pg, "lf_1_nanya")
     pg.locator(".kfs-nanya .kfs-nanya-row", has_text="狐宇宙").click()
     ok(poll(lambda: pg.locator(".kfs-desk-lf-pool").count() == 1 and pg.locator(".kfs-desk-lf-gallery").count() == 1, 60), "点狐宇宙：那一层上梦库、梦廊两个口子（这里画不出来；画得出来的在锦盒里）")

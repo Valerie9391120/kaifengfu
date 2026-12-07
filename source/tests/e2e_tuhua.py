@@ -133,8 +133,8 @@ with sync_playwright() as p:
         rows = nanya(pa)
         th = next((r for r in rows if r["name"] == "图画院"), None)
         names = [r["name"] for r in rows]
-        ok(th and th["sub"] == "还空着" and names.index("图画院") == names.index("拼豆作") + 1 and names.index("图画院") < names.index("网易云") and "rect" in th["shapes"],
-           f"南衙里多一行“图画院”，排在拼豆作后面、还没盖好的那两行前面；小字“还空着”；图标是一幅画轴（{names}，{th}）")
+        ok(th and th["sub"] == "还空着" and names.index("图画院") == names.index("崇文院") + 1 and names.index("图画院") == names.index("拼豆作") - 1 and "rect" in th["shapes"],
+           f"南衙里有“图画院”那一行，排在崇文院后面、拼豆作前面（12 月 7 日重排的）；小字“还空着”；图标是一幅画轴（{names}，{th}）")
         pa.locator(".kfs-nanya-row", has_text="图画院").click()
         pa.locator(".kfs-tuhua").wait_for(timeout=5000); pa.wait_for_timeout(600)
         ok(pa.locator(".kfs-tuhua-empty").inner_text() == "还没有画" and not cards(pa) and pa.locator(".kfs-nanya").count() == 0, "点进去：菜单收起，图画院那一页滑进来；还没有画")
