@@ -416,14 +416,16 @@ seq = 0;
 const parity = [her("先说一句" + fill(400))].concat(talk(49, 400, 1500)); // 99 条：最后二三十条那条线正好落在她的一问和他的一答中间
 run = chase(parity, [], haiku);
 fin = pickRecap(parity, run.list).recap;
-ok(rowFloor(parity.length) === 60 && parity[59].role === "her" && parity[60].role === "him" && planWindow(parity, [], haiku).gap === 60 && fin.n === 60 && run.passes.every((d) => d.kind === "merge" || sum(parity.slice(d.from, d.to + 1)) >= 1500) && run.passes.length === 4 && run.passes[3].to === 59 && run.passes[3].to - run.passes[3].from >= 5 && planWindow(parity, run.list, haiku).gap === 0,
+ok(rowFloor(parity.length) === 60 && parity[59].role === "her" && parity[60].role === "him" && planWindow(parity, [], haiku).gap === 60 && fin.n === 60 && run.passes.every((d) => d.kind === "merge" || sum(parity.slice(d.from, d.to + 1)) >= 1500) && run.passes.length === 4 && run.passes[3].to === 59 && run.passes[3].to - run.passes[3].from >= 4 && planWindow(parity, run.list, haiku).gap === 0,
   `最后二三十条那条线落在她的一问和他的一答中间、屋子又小：四趟抄到那条线为止，最后一趟连她那一问一起抄了，没有单为那一问再跑一趟`);
-// 她那一问有两千字（不算零头）：有一截空着的时候照样不往前退，连它一起抄，不留它单跑一趟
+// 她那一问有两千多字（不算零头）：有一截空着的时候照样不往前退，连它一起抄，不留它单跑一趟
+// （一轮四千二百字，屋子小的模型一趟放得下四轮：头一趟四轮，后头六趟抄二十四轮，最后一趟是剩下的那一轮连她那一问。
+//   原来一轮三千五百字；整份提要的上限从 9000 收到 5000 以后一趟读得多了，五轮一趟正好把她那一问单剩下，才改的数）
 seq = 0;
-const cutBig = [her("先说一句" + fill(400))].concat(talk(49, 2000, 1500));
+const cutBig = [her("先说一句" + fill(400))].concat(talk(49, 2400, 1800));
 run = chase(cutBig, [], haiku);
 ok(cutBig[59].role === "her" && thick(cutBig[59]) > 1500 && planWindow(cutBig, [], haiku).gap === 60 && run.passes.every((d) => d.kind === "merge" || d.to > d.from) && run.passes.filter((d) => d.kind === "piece").slice(-1)[0].to === 59 && pickRecap(cutBig, run.list).recap.n === 60,
-  "那条线前头她那一问有两千字、中间又有一截空着：最后一趟连它一起抄到那条线为止，没有哪一趟只抄一条");
+  "那条线前头她那一问有两千多字、中间又有一截空着：最后一趟连它一起抄到那条线为止，没有哪一趟只抄一条");
 // 没有空着的一截、可屋子快满了：留在前头的要是只有一点零头，也不往前退（往后再添几句它就寄不出去了）；屋子宽裕的照旧退
 const nearFull = tierOf("mid", 50000, 200000);
 const chasing54 = [R(parity[53].id, 1, "提要", { more: true })];
@@ -640,8 +642,10 @@ ok(mergedRec.ts === seventeen.ts && mergedRec.more === true && mergedRec.at === 
   "并完：抄到的那一条是几点说的、还得不得接着抄，照原来的记；什么时候并的、谁并的，记这一回的；管的条数一条不少");
 ok(addRecap([seventeen], mergedRec).length === 1 && addRecap([seventeen], mergedRec)[0].id === "rm" && dueRecap(thickChat.slice(0, 430), addRecap([seventeen], mergedRec), MID) === null, "并完存好：换掉原来那一份（抄到同一条）；不再并");
 const longText = { ...seventeen, parts: Array.from({ length: 6 }, () => ({ text: fill(1700), t0: T0, t1: T0 + 1, rows: 1 })) };
-ok(dueRecap(thickChat.slice(0, 430), [longText], MID).kind === "merge" && dueRecap(thickChat.slice(0, 430), [longText], MID).count === 3 && dueRecap(thickChat.slice(0, 430), [{ ...seventeen, parts: seventeen.parts.slice(0, 16) }], MID) === null && dueRecap(thickChat.slice(0, 430), [{ ...seventeen, parts: [{ text: fill(9500) }] }], MID) === null && TEXT_MAX === 9000,
-  "段数不多可加起来过了九千字：也并（并最早的一半）；正好十六段、不到九千字：不并；只有一段：没得并");
+ok(dueRecap(thickChat.slice(0, 430), [longText], MID).kind === "merge" && dueRecap(thickChat.slice(0, 430), [longText], MID).count === 3 && dueRecap(thickChat.slice(0, 430), [{ ...seventeen, parts: seventeen.parts.slice(0, 16).map((x) => ({ ...x, text: x.text.slice(0, 280) })) }], MID) === null
+  && dueRecap(thickChat.slice(0, 430), [{ ...seventeen, parts: Array.from({ length: 4 }, () => ({ text: fill(1300), t0: T0, t1: T0 + 1, rows: 1 })) }], MID).kind === "merge" && dueRecap(thickChat.slice(0, 430), [{ ...seventeen, parts: Array.from({ length: 4 }, () => ({ text: fill(1200), t0: T0, t1: T0 + 1, rows: 1 })) }], MID) === null
+  && dueRecap(thickChat.slice(0, 430), [{ ...seventeen, parts: [{ text: fill(9500) }] }], MID) === null && TEXT_MAX === 5000,
+  "段数不多可加起来过了五千字（整份提要的上限）：也并（并最早的一半）；四段五千二并、四段四千八不并；正好十六段、不到五千字：不并；只有一段：没得并");
 // 并出来的要是还那么长（他没照着压短）：接着并，并到只剩一段为止，不会没完没了
 let stubborn = [{ ...seventeen, parts: Array.from({ length: 6 }, (_, i) => ({ text: fill(4000), t0: T0 + i, t1: T0 + i, rows: 10 })) }];
 let stubbornPasses = 0;
@@ -652,7 +656,7 @@ for (; stubbornPasses < 20; stubbornPasses++) {
 }
 const stubbornEnd = pickRecap(thickChat.slice(0, 430), stubborn).recap;
 ok(stubbornPasses >= 2 && stubbornPasses <= 5 && (stubbornEnd.parts.length === 1 || stubbornEnd.text.length <= TEXT_MAX) && stubbornEnd.parts.length <= 2 && rowsCovered(stubbornEnd) === 60,
-  `并出来的还是四千字一段（没照着压短）：并了 ${stubbornPasses} 回，并到九千字以内（${stubbornEnd.parts.length} 段）就停了，不会没完没了，管的条数一条不少`);
+  `并出来的还是四千字一段（没照着压短）：并了 ${stubbornPasses} 回，并到整份的上限以内（${stubbornEnd.parts.length} 段）就停了，不会没完没了，管的条数一条不少`);
 // 抄回来的一段接成新的一份
 const pieceDue = dueRecap(thickChat, [], MID);
 const firstRec = nextRecap(pieceDue, "头一段", thickChat, { id: "n1", at: 5, model: "测试模型" });

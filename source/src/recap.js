@@ -48,7 +48,9 @@ const PART_CLIP = 3000; // 他写得离谱地长的话最多留这么多字（�
 const PART_MIN = 60; // 比这还短的不算抄出来了
 const SLIVER = 1500; // 原话不到这么厚的一截，不值得单为它问一回
 export const PARTS_MAX = 16; // 攒到超过这么多段，把最早的一半并成一段
-export const TEXT_MAX = 9000; // 或者几段加起来超过这么多字，也并
+// 整份提要的上限（几段加起来的字数）：超过了也并。原来是 9000，她 2026 年 12 月 8 日定的收到 5000：提要短一些，老的事压得更狠。
+// 新抄的一段接上去以后会先超出去一小截（一段最长 PART_MOST），紧跟着的那一趟就并回来（接连抄的那几趟里，见 App.jsx 的 runRecaps）
+export const TEXT_MAX = 5000;
 // 叫他抄的时候，原话里太长的东西只带开头（prompt/recap.js 照这几个数截，这里照这几个数算厚薄）
 export const DOC_HEAD = 2500; // 她发的文档
 export const HIS_DOC_HEAD = 1200; // 他交的文档
