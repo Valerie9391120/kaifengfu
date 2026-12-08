@@ -299,14 +299,14 @@ with sync_playwright() as p:
     pa.evaluate("document.activeElement && document.activeElement.blur()")   # 打字的时候输入框是一行、模型那个按钮收着（她 10 月 17 日定的）：先让键盘收下去
     pa.get_by_role("button", name=re.compile("^Sonnet 4.6")).click()
     pa.get_by_text("选择模型", exact=True).wait_for(timeout=5000)
-    pa.get_by_role("button", name=re.compile("^Haiku 4.5")).click(); pa.wait_for_timeout(600)
+    pick_model(pa, "Haiku 4.5"); pa.wait_for_timeout(600)
     open_api(pa)
     small = re.search(r"攒到大约 ([\d.]+) 万字", note_text())
     ok(small and 2.0 < float(small[1]) < 5.0 and "眼下用的 Haiku 4.5 屋子小，这一档到不了 5.0 万字" in note_text(), f"换成 Haiku 4.5（屋子只有二十万）：适中那一档缩成攒到 {small and small[1]} 万字就抄，面板里写明了")
     close_api(pa)
     pa.get_by_role("button", name=re.compile("^Haiku 4.5")).click()
     pa.get_by_text("选择模型", exact=True).wait_for(timeout=5000)
-    pa.get_by_role("button", name=re.compile("^Sonnet 4.6")).click(); pa.wait_for_timeout(600)
+    pick_model(pa, "Sonnet 4.6"); pa.wait_for_timeout(600)
     ok(json.loads(pa.evaluate(KV, "kfs2:settings")).get("model") == "claude-sonnet-4-6", "换回 Sonnet 4.6")
 
     # ================= 另一台设备 =================
@@ -511,7 +511,7 @@ with sync_playwright() as p:
     pa.evaluate("document.activeElement && document.activeElement.blur()")   # 打字的时候输入框是一行、模型那个按钮收着（她 10 月 17 日定的）：先让键盘收下去
     pa.get_by_role("button", name=re.compile("^Sonnet 4.6")).click()
     pa.get_by_text("选择模型", exact=True).wait_for(timeout=5000)
-    pa.get_by_role("button", name=re.compile("^Sonnet 5.5")).click(); pa.wait_for_timeout(600)
+    pick_model(pa, "Sonnet 5.5"); pa.wait_for_timeout(600)
     ok(json.loads(pa.evaluate(KV, "kfs2:settings")).get("model") == "claude-sonnet-5-5", "换成 Sonnet 5.5")
     # 她说完一句就翻到别的对话去了：回话到的时候这段对话不在眼前
     r0, c0 = len(recap_calls()), len(chat_calls())

@@ -188,7 +188,7 @@ with sync_playwright() as p:
         pa.evaluate("document.activeElement && document.activeElement.blur()")   # 打字的时候输入框是一行、模型那个按钮收着（她 10 月 17 日定的）：先让键盘收下去
         pa.get_by_role("button", name=re.compile("^Sonnet 4.6")).click()
         pa.get_by_text("选择模型", exact=True).wait_for(timeout=5000)
-        pa.get_by_role("button", name=re.compile("^Opus 5.5")).click(); time.sleep(0.6)
+        pick_model(pa, "Opus 5.5"); time.sleep(0.6)
         n6 = say_and_wait(pa, "帮我扔", 2)
         # （假 Supabase 记的次序是答完的次序：前面按停掐掉的那一回，压着的工夫到了才记上，会插在这几回中间。照模型和样子认）
         cb = [c for c in calls() if c["body"]["model"] == "claude-opus-5-5" and not c.get("cut") and c["body"]["messages"][-1]["content"][0]["type"] == "tool_result"][-1]["body"]
@@ -197,7 +197,7 @@ with sync_playwright() as p:
         pa.evaluate("document.activeElement && document.activeElement.blur()")   # 打字的时候输入框是一行、模型那个按钮收着（她 10 月 17 日定的）：先让键盘收下去
         pa.get_by_role("button", name=re.compile("^Opus 5.5")).click()
         pa.get_by_text("选择模型", exact=True).wait_for(timeout=5000)
-        pa.get_by_role("button", name=re.compile("^Sonnet 4.6")).click(); time.sleep(0.6)
+        pick_model(pa, "Sonnet 4.6"); time.sleep(0.6)
 
         # ================= 南衙：小字、接着上一局 =================
         cid, msgs = chat_of(pa)

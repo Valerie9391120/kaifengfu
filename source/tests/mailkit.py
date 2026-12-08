@@ -194,6 +194,15 @@ def box():
     return mock("/__debug/mail")
 def banners():
     return mock("/__debug/push")["delivered"]
+# “选择模型”那张面板里点一个型号（面板已经开着）：型号照名字收在四个小文件夹里，它那个文件夹收着的话先点开
+# label 是面板上写的名字，如 "Opus 5.5"、"Sonnet 4.6"（头一个词就是文件夹的名字）
+def pick_model(page, label):
+    folder = page.locator('.kfs-model-folder[data-line="%s"]' % label.split(" ")[0].lower())
+    if folder.get_attribute("data-open") != "1":
+        folder.locator(".kfs-model-line").click()
+        page.wait_for_timeout(250)
+    folder.locator(".kfs-model-row", has=page.get_by_text(label, exact=True)).click()
+
 # 对话里有几个气泡写着这句（侧栏里那行预览不算）
 def count_text(page, text):
     return page.evaluate("(t) => [...document.querySelectorAll('.items-end span')].filter((e) => e.children.length === 0 && e.textContent === t).length", text)
