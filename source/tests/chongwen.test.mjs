@@ -1,5 +1,5 @@
 // 崇文院的零件：一份怎么存怎么读、怎么排怎么筛、一段对话里哪几份该收（见 src/chongwen.js）
-import { CW_KEY, CW_TEXT, NAME_MAX, FILTERS, cleanName, docId, pageId, pageKeyOf, packEntry, packGone, readEntry, listEntries, filterBy, showName, worksIn, worksOf, toCollect, mayHaveWorks, cwSub, subOf } from "../src/chongwen.js";
+import { CW_KEY, CW_TEXT, NAME_MAX, FILTERS, cleanName, docId, pageId, pageKeyOf, packEntry, packGone, readEntry, listEntries, filterBy, showName, worksIn, worksOf, toCollect, mayHaveWorks, cwSub, monthName, pad2, dayOf, byMonth, kindLine } from "../src/chongwen.js";
 import { PAGE_KEY } from "../src/laptop.js";
 
 let pass = 0, failN = 0;
@@ -44,8 +44,16 @@ ok(cleanName("  冬至\n的信.md  ") === "冬至 的信.md" && cleanName(null) 
   ok(filterBy(list, "all").length === 4 && J(filterBy(list, "doc").map((e) => e.id)) === J(["d.c.1", "d.c.0", "d.a.0"]) && J(filterBy(list, "page").map((e) => e.id)) === J(["p.b.0"]) && filterBy(list, "别的").length === 4 && filterBy(null, "doc").length === 0, "筛：全部、只看文书、只看网页；不认得的当全部");
   ok(showName({ kind: "doc", name: "他起的.md", title: "她改的" }) === "她改的" && showName({ kind: "doc", name: "他起的.md", title: "" }) === "他起的.md" && showName({ kind: "doc", name: "", title: "" }) === "文档" && showName({ kind: "page", name: "", title: "" }) === "网页", "叫什么：她改的在先，没改过用他起的，都没有照种类叫");
   ok(cwSub(0) === "还空着" && cwSub(3) === "收了 3 份", "南衙那一行的小字");
-  const dt = "12月5日", ch = (n) => `${n} 字`;
-  ok(subOf({ kind: "doc", size: 120, cut: false }, dt, ch) === "12月5日 · 120 字" && subOf({ kind: "doc", size: 120, cut: true }, dt, ch) === "12月5日 · 120 字 · 没写完" && subOf({ kind: "page", edited: false }, dt, ch) === "12月5日 · 网页" && subOf({ kind: "page", edited: true }, dt, ch) === "12月5日 · 网页 · 改过的一版", "每份底下的小字：哪天、多少字（没写完的说一声）；网页写“网页”（改过的一版说一声）");
+  const ch = (n) => `${n} 字`;
+  ok(kindLine({ kind: "doc", size: 120, cut: false }, ch) === "文书 · 120 字" && kindLine({ kind: "doc", size: 120, cut: true }, ch) === "文书 · 120 字 · 没写完" && kindLine({ kind: "page", edited: false }, ch) === "网页" && kindLine({ kind: "page", edited: true }, ch) === "网页 · 改过的一版", "每份名字底下的小字：文书写多少字（没写完的说一声），网页写“网页”（改过的一版说一声），不带日期");
+  ok(monthName(1) === "一月" && monthName(10) === "十月" && monthName(11) === "十一月" && monthName(12) === "十二月" && monthName(0) === "月", "月份那一行的大字：汉字月份");
+  ok(pad2(0) === "00" && pad2(7) === "07" && pad2(15) === "15" && pad2(120) === "120" && pad2(undefined) === "00" && pad2(-3) === "00", "序号、份数补成两位；过了九十九照原样");
+  const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime();
+  ok(dayOf(at(2026, 12, 6)) === "12.06" && dayOf(at(2026, 1, 31)) === "01.31", "每行最右的日期：月.日，各两位");
+  const ms = [{ id: "a", at: at(2026, 12, 6) }, { id: "b", at: at(2026, 12, 1, 0) }, { id: "c", at: at(2026, 11, 30, 23) }, { id: "d", at: at(2025, 12, 31) }, { id: "e", at: at(2025, 12, 2) }];
+  const gs = byMonth(ms);
+  ok(J(gs.map((g) => [g.key, g.year, g.month, g.items.map((e) => e.id).join("")])) === J([["2026-12", 2026, 12, "ab"], ["2026-11", 2026, 11, "c"], ["2025-12", 2025, 12, "de"]]) && byMonth([]).length === 0,
+    `照月份分段：同年同月的挨着算一段，去年十二月和今年十二月是两段，段里段外都还是新的在前（${gs.map((g) => g.key).join("、")}）`);
 }
 
 // ---- 一条回话里的 ----

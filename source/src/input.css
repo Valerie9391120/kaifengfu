@@ -257,3 +257,58 @@ html[data-kfs-probe] body {
 html[data-kfs-probe] #root {
   display: none !important;
 }
+
+/* ===== 崇文院那一页（panels/ChongwenPage.jsx，2026 年 12 月 7、8 日照她和恩师的概念图改的）=====
+   颜色跟着主题走（她 12 月 8 日定的；先前试过这一页单用一套粉灰纸、酒红字，她改了主意）：
+   纸是主题的底色，字是主题的墨色，三个大字、图标、线用主题的正色；右上角那枝牡丹一个主题一身（恩师画的一枝，照主题重新上的色）。
+   --cw-peony-<主题> 四个地址是页面自己写在身上的，这里照主题挑一个，只取眼下用的那一张。
+   整页没有毛玻璃、没有卡片：行和行之间只有发丝线。 */
+.kfs-cw {
+  --cw-ink: rgb(var(--k-ink));
+  --cw-soft: rgba(var(--k-soft), 0.74);
+  --cw-faint: rgba(var(--k-soft), 0.46);
+  --cw-accent: rgb(var(--k-dai-shade));
+  --cw-hair: rgba(var(--k-dai), 0.3);
+  --cw-peony-img: var(--cw-peony-qinglv);
+  /* 顶上让出多少：刘海有多高就让多高；没有刘海的（电脑上的浏览器、老款手机）也照 44 算，
+     不然三个大字和筛选那一排顶到最上头，花盖在筛选上（花、大字、筛选三样的上下位置都照这个数排） */
+  --cw-top: max(env(safe-area-inset-top), 44px);
+  background: linear-gradient(168deg, rgb(var(--k-bg1)) 0%, rgb(var(--k-bg2)) 46%, rgb(var(--k-bg3)) 100%);
+  color: var(--cw-ink);
+}
+html[data-kfs-theme="dingxiang"] .kfs-cw {
+  --cw-peony-img: var(--cw-peony-dingxiang);
+}
+html[data-kfs-theme="baizhou"] .kfs-cw {
+  --cw-peony-img: var(--cw-peony-baizhou);
+}
+/* 黑夜：正色的深一档是给底色用的近黑，三个大字改用墨色（浅的）；线用墨色淡淡一道 */
+html[data-kfs-theme="heiye"] .kfs-cw {
+  --cw-soft: rgba(var(--k-soft), 0.66);
+  --cw-faint: rgba(var(--k-soft), 0.42);
+  --cw-accent: rgb(var(--k-ink));
+  --cw-hair: rgba(var(--k-soft), 0.22);
+  --cw-peony-img: var(--cw-peony-heiye);
+}
+/* 右上角那枝花：垫在最底下、点不着。枝往下那一截淡出去，不压清单上的字。
+   左右怎么摆：屏幕够宽就靠右（右边出去 48），窄的时候不再往左挪——最左那片叶离“院”字至少留十来个像素的空
+   （三个大字占到 153；她 12 月 8 日指出来叶边挨着“院”字了），宁可花在右边多出去一点 */
+.kfs-cw-peony {
+  position: absolute;
+  top: calc(var(--cw-top) - 66px);
+  left: max(164px, calc(100% - 236px));
+  width: 284px;
+  aspect-ratio: 960 / 912;
+  background: var(--cw-peony-img) no-repeat center / contain;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 60%, transparent 90%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 60%, transparent 90%);
+}
+/* 斜体数字（序号、日期、份数、年份）：字是点进这一页才挂上的（ChongwenPage.jsx 的 ensureFace），没到之前先用系统的衬线斜体 */
+.kfs-cw-num {
+  font-family: "KFS CwNum", "Cormorant Garamond", "Didot", Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 500;
+  font-variant-numeric: lining-nums;
+  letter-spacing: 0.04em;
+}

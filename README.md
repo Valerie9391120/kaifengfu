@@ -21,3 +21,4 @@
 - 南衙里的秘戏钱匣：签的分法和签 Based on Ruota della Fortuna by Copper (29-Cu)（https://github.com/29-Cu/routa-della-fortuna）。签库不在这个仓库里，在她手机上。
 - 锦盒里的铜钱声：Kenney 的 RPG Audio、Vinrax 的 Coin Drop（OpenGameArt），都是 CC0。
 - 南衙里的狐宇宙（他屋里的一张书案）：three.js r128（MIT，授权留在那一页开头）；字是霞鹜文楷（LXGW WenKai，SIL OFL 1.1，npm 的 lxgw-wenkai-webfont 切好的原样文件）、龙藏体（Long Cang，SIL OFL 1.1）和藏音匣那一套刻本体。
+- 南衙里的崇文院：斜体数字是 Cormorant Garamond（SIL OFL 1.1，只截了 0–9 和几个标点，授权全文在 assets/cw-OFL-Cormorant.txt）；三个大字是藏音匣那一套刻本体画成的路径。

@@ -2,12 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BackBtn } from "../ui/BackBtn.jsx";
 import { SERIF, T, glass, fill, HAIRLINE } from "../ui/style.js";
 import { Icon } from "../ui/Icon.jsx";
-import { Glows } from "../ui/parts.jsx";
 import { useLongPress } from "../ui/press.js";
 import { useSlideIn } from "../ui/enter.js";
 import { fmtChars } from "../util.js";
-import { dateOf } from "../tuhua.js";
-import { FILTERS, NAME_MAX, cleanName, filterBy, showName, subOf } from "../chongwen.js";
+import { FILTERS, NAME_MAX, byMonth, cleanName, dayOf, filterBy, kindLine, monthName, pad2, showName } from "../chongwen.js";
+import { BOX as TITLE_BOX, PATH as TITLE_PATH } from "../ui/art/chongwenTitle.js";
 import { useBookRows } from "./BookRows.jsx";
 import { REVEAL, REVEAL_ARMED } from "../avatarBook.js";
 
@@ -20,8 +19,30 @@ import { REVEAL, REVEAL_ARMED } from "../avatarBook.js";
 //   （BookRows.jsx 的 useBookRows），这里只画自己的行。有一行开着的时候点行只是收回去，不点开。
 // entries 收着的那几份（新的在前）；onOpen(e) 点开；onRemove(id) 删；onRename(id, 名字) 改名字（写空了回到他起的那个）
 //
-// 每一行不用毛玻璃（只铺一层半透的底、描一道细边）：攒多了一行一层毛玻璃 iPhone 吃不消（长对话卡顿、历史对话那一页都吃过这个亏）。
-// 进来的那一下同历史对话那一页，自己一帧一帧写（useSlideIn），不用 CSS 的入场动画。
+// 样子（2026 年 12 月 7、8 日照她和恩师的概念图改的，见开发说明“崇文院美化”那一节）：
+//   颜色跟着主题走（input.css 的 .kfs-cw）：纸、字、线都用主题的；右上角一枝牡丹，一个主题一身
+//   （恩师画的一枝，tools/make_chongwen_art.py 照主题重新上的色；黑夜那一身是“透光”的蓝白）。
+//   左上角“崇文院”三个大字，同侧栏“開封府”一款刻本体，烤成一条路径（ui/art/chongwenTitle.js）。
+//   筛选是一排字（份数补成两位），选中的底下一道线；清单照月份分段（汉字月份、年份、一道细线、这个月几份）；
+//   一行一份，不带卡片，只有发丝线（每个月最后一行底下不画）：序号、图标、名字和一行小字、最右日期。数字都用斜体（Cormorant Garamond 里截的那几个字）。
+//   她划掉的：花上的方格和圆、右边的竖线和星星、月份线末尾的星星；三个大字底下的短线、每个月最后一行底下的线；玉兰不要，都是牡丹。
+//   整页没有毛玻璃（长按菜单、改名字那两张小的除外）。进来的那一下自己一帧一帧写（useSlideIn），不用 CSS 的入场动画。
+/* global __KFS_CHONGWEN_ASSETS__ */
+const ASSETS = typeof __KFS_CHONGWEN_ASSETS__ !== "undefined" ? __KFS_CHONGWEN_ASSETS__ : { peony: {}, num: "" };
+// 图的地址写进 CSS 变量给样式表用：得写成完整的地址——变量里的相对地址，有的浏览器照“用它的那张样式表”在哪儿来算（那就找到 assets/assets/ 去了）
+const cssUrl = (u) => (u && typeof document !== "undefined" ? `url("${new URL(u, document.baseURI).href}")` : "none");
+// 四个主题四身牡丹的地址：--cw-peony-qinglv、-dingxiang、-baizhou、-heiye（input.css 照主题挑一个）
+const PEONY_VARS = Object.fromEntries(["qinglv", "dingxiang", "baizhou", "heiye"].map((t) => [`--cw-peony-${t}`, cssUrl((ASSETS.peony || {})[t])]));
+// 斜体数字那款字：头一回点进这一页才挂上（样式见 input.css 的 .kfs-cw-num）
+let faced = false;
+function ensureFace() {
+  if (faced || typeof document === "undefined" || !ASSETS.num) return;
+  faced = true;
+  const st = document.createElement("style");
+  st.setAttribute("data-kfs-cw-face", "");
+  st.textContent = `@font-face{font-family:"KFS CwNum";src:url("${ASSETS.num}") format("woff");font-style:italic;font-weight:500;font-display:swap}`;
+  document.head.appendChild(st);
+}
 
 const MENU_DEAF = 450; // 菜单刚冒出来这么久以内不认点（手指松开那一下浏览器会补一下点击，别落在菜单上）
 const MENU_H = 112;
@@ -34,7 +55,7 @@ function menuTop(rect) {
 
 const EASE = "cubic-bezier(.2,.8,.2,1)";
 
-function Row({ e, nowYear, rows, hadOpen, onOpen, onLong }) {
+function Row({ e, no, last, rows, hadOpen, onOpen, onLong }) {
   const lp = useLongPress((rect) => {
     rows.shut();
     onLong(e, rect);
@@ -69,7 +90,7 @@ function Row({ e, nowYear, rows, hadOpen, onOpen, onLong }) {
           height: 44,
           width: isArmed ? REVEAL_ARMED - 12 : 44,
           marginTop: -22,
-          borderRadius: 15,
+          borderRadius: 13,
           background: T.red2,
           color: "#fff",
           fontSize: 12.5,
@@ -103,18 +124,24 @@ function Row({ e, nowYear, rows, hadOpen, onOpen, onLong }) {
           aria-label={`${e.kind === "page" ? "网页" : "文书"} ${name}`}
           data-cw={e.id}
           className="kfs-cw-row kfs-tap w-full flex items-center text-left"
-          style={{ background: fill(0.5), border: HAIRLINE, borderRadius: 18, padding: "11px 14px 11px 11px", gap: 11, WebkitTouchCallout: "none" }}
+          style={{ padding: "9px 0 10px", borderBottom: `1px solid ${last ? "transparent" : "var(--cw-hair)"}`, color: "var(--cw-ink)", WebkitTouchCallout: "none" }}
         >
-          <span className="flex items-center justify-center flex-shrink-0" style={{ width: 38, height: 38, borderRadius: 13, background: fill(0.7), color: T.dai }}>
-            <Icon name={e.kind === "page" ? "dice" : "doc"} size={20} />
+          <span className="kfs-cw-no kfs-cw-num flex-shrink-0" style={{ width: 36, fontSize: 14, color: "var(--cw-faint)" }}>
+            {pad2(no)}
+          </span>
+          <span className="flex items-center justify-center flex-shrink-0" style={{ width: 22, marginRight: 16, color: "var(--cw-accent)", opacity: 0.88 }}>
+            <Icon name={e.kind === "page" ? "link" : "doc"} size={19} sw={1.5} />
           </span>
           <span className="block min-w-0 flex-1">
-            <span className="kfs-cw-name block truncate" style={{ fontSize: 15, color: T.ink }}>
+            <span className="kfs-cw-name block truncate" style={{ fontFamily: SERIF, fontSize: 15.5, lineHeight: 1.32, letterSpacing: "0.06em", color: "var(--cw-ink)" }}>
               {name}
             </span>
-            <span className="kfs-cw-sub block truncate" style={{ fontSize: 11.5, color: T.inkSoft, marginTop: 2 }}>
-              {subOf(e, dateOf(e.at, nowYear), fmtChars)}
+            <span className="kfs-cw-sub block truncate" style={{ fontFamily: SERIF, fontSize: 11.5, lineHeight: 1.35, letterSpacing: "0.12em", color: "var(--cw-soft)", marginTop: 3 }}>
+              {kindLine(e, fmtChars)}
             </span>
+          </span>
+          <span className="kfs-cw-date kfs-cw-num flex-shrink-0" style={{ fontSize: 14, color: "var(--cw-soft)", marginLeft: 12 }}>
+            {dayOf(e.at)}
           </span>
         </button>
       </div>
@@ -164,17 +191,19 @@ function Rename({ e, onDone, onCancel }) {
   );
 }
 
-export function ChongwenPage({ entries, now, onBack, onOpen, onRemove, onRename }) {
+export function ChongwenPage({ entries, onBack, onOpen, onRemove, onRename }) {
   const pageRef = useRef(null);
   useSlideIn(pageRef);
+  useEffect(ensureFace, []);
   const [which, setWhich] = useState("all");
   const [act, setAct] = useState(null); // 长按出来的那张小菜单：{ e, rect, at, armed }
   const [naming, setNaming] = useState(null); // 正在改名字的那一份
-  const nowYear = (now || new Date()).getFullYear();
   // 左滑删：手指、开着哪一行、垃圾桶点过一次没有，用头像册那一套（见 BookRows.jsx）；这里不用它的改名字，给个空的
   const rows = useBookRows({ list: entries, onDrop: onRemove, onRename: () => {} });
   const hadOpen = useRef(false); // 手指落下的那一刻有没有哪一行开着（见 Row 里点开的那一下）
   const shown = useMemo(() => filterBy(entries, which), [entries, which]);
+  const groups = useMemo(() => byMonth(shown), [shown]);
+  const nos = useMemo(() => new Map(shown.map((e, i) => [e.id, i + 1])), [shown]); // 序号：眼前筛出来的这些，从新到旧 01 起
   const counts = useMemo(() => ({ all: entries.length, doc: filterBy(entries, "doc").length, page: filterBy(entries, "page").length }), [entries]);
   // 菜单开着的时候那一份被删了（别的设备删的）：菜单收掉
   useEffect(() => {
@@ -183,15 +212,25 @@ export function ChongwenPage({ entries, now, onBack, onOpen, onRemove, onRename 
   }, [entries]);
 
   return (
-    <div ref={pageRef} className="kfs-cw absolute inset-0 z-40 flex flex-col kfs-page" style={{ background: T.bg, animation: "none", color: T.ink }}>
-      <Glows />
-      <BackBtn onClick={onBack} />
-      <div className="relative z-10 text-center" style={{ paddingTop: "calc(15px + env(safe-area-inset-top))", fontFamily: SERIF, fontSize: 17, letterSpacing: "0.14em", color: T.ink }}>
-        崇文院
+    <div
+      ref={pageRef}
+      className="kfs-cw absolute inset-0 z-40 flex flex-col kfs-page"
+      style={{ animation: "none", overflow: "hidden", ...PEONY_VARS }}
+    >
+      {/* 右上角那枝牡丹（样子、摆在哪儿见 input.css 的 .kfs-cw-peony）：一个主题一身，眼下用哪张由主题定，只取那一张 */}
+      <div className="kfs-cw-peony" aria-hidden="true" />
+      <BackBtn onClick={onBack} color="var(--cw-ink)" />
+      {/* 三个大字是画出来的（同侧栏“開封府”）。底下原来有一道短线，她 12 月 8 日圈掉了 */}
+      <div className="kfs-cw-head relative z-10" style={{ padding: "calc(52px + var(--cw-top)) 28px 0" }}>
+        <h1 className="kfs-cw-title" role="img" aria-label="崇文院" style={{ margin: 0, color: "var(--cw-accent)" }}>
+          <svg viewBox={TITLE_BOX.join(" ")} height={40} fill="currentColor" aria-hidden="true" style={{ display: "block" }}>
+            <path d={TITLE_PATH} />
+          </svg>
+        </h1>
       </div>
-      {/* 顶上三颗筛的：全部、文书、网页（每颗后面跟着有几份） */}
-      <div className="kfs-cw-filters relative z-10 flex items-center" role="tablist" style={{ gap: 8, padding: "16px 16px 0" }}>
-        {FILTERS.map((f) => {
+      {/* 筛的三样：全部、文书、网页，各跟着有几份（补成两位）；选中的底下一道线 */}
+      <div className="kfs-cw-filters relative z-10 grid" role="tablist" style={{ gridTemplateColumns: "repeat(3, 1fr)", margin: "44px 22px 0" }}>
+        {FILTERS.map((f, i) => {
           const on = which === f.v;
           return (
             <button
@@ -203,28 +242,48 @@ export function ChongwenPage({ entries, now, onBack, onOpen, onRemove, onRename 
                 setWhich(f.v);
               }}
               className="kfs-tap"
-              style={{ borderRadius: 999, padding: "7px 14px", fontSize: 13.5, color: on ? T.onDai : T.inkSoft, background: on ? T.daiGrad : fill(0.5), border: on ? "1px solid transparent" : HAIRLINE }}
+              style={{ position: "relative", padding: "9px 0 12px", textAlign: "center", fontFamily: SERIF, fontSize: 15.5, letterSpacing: "0.22em", color: on ? "var(--cw-accent)" : "var(--cw-soft)" }}
             >
+              {i > 0 && <span aria-hidden="true" style={{ position: "absolute", left: 0, top: "50%", width: 1, height: 15, marginTop: -9, background: "var(--cw-hair)" }} />}
               {f.t}
-              <span style={{ fontSize: 11.5, marginLeft: 5, opacity: on ? 0.82 : 0.7 }}>{counts[f.v]}</span>
+              <span className="kfs-cw-num" style={{ fontSize: 13.5, marginLeft: 5, opacity: on ? 0.92 : 0.8 }}>
+                {pad2(counts[f.v])}
+              </span>
+              <span aria-hidden="true" style={{ position: "absolute", left: "20%", right: "20%", bottom: 0, height: 1.5, background: "var(--cw-accent)", opacity: on ? 1 : 0, transition: "opacity .2s" }} />
             </button>
           );
         })}
       </div>
       <div
-        className="kfs-page-scroll kfs-cw-list relative z-10 flex-1 overflow-y-auto kfs-scroll flex flex-col"
+        className="kfs-page-scroll kfs-cw-list relative z-10 flex-1 overflow-y-auto kfs-scroll"
         onPointerDownCapture={() => {
           hadOpen.current = !!rows.open;
         }}
-        style={{ marginTop: 12, padding: "0 12px calc(16px + var(--kfs-sab))", gap: 8 }}
+        style={{ marginTop: 4, padding: "0 26px calc(28px + var(--kfs-sab))" }}
       >
         {shown.length === 0 && (
-          <p className="kfs-cw-empty text-center" style={{ fontSize: 13, color: T.inkSoft, marginTop: 72, lineHeight: 1.8 }}>
+          <p className="kfs-cw-empty text-center" style={{ fontFamily: SERIF, fontSize: 13.5, letterSpacing: "0.1em", color: "var(--cw-soft)", marginTop: 84, lineHeight: 2 }}>
             {entries.length === 0 ? "还空着。他写了文档、做了网页，会自己收进来。" : which === "page" ? "还没有网页。" : "还没有文书。"}
           </p>
         )}
-        {shown.map((e) => (
-          <Row key={e.id} e={e} nowYear={nowYear} rows={rows} hadOpen={hadOpen} onOpen={onOpen} onLong={(x, rect) => setAct({ e: x, rect, at: Date.now(), armed: false })} />
+        {groups.map((g) => (
+          <section key={g.key} className="kfs-cw-group" data-month={g.key}>
+            {/* 月份那一行：汉字月份、年份、一道细线、这个月几份 */}
+            <div className="kfs-cw-month flex items-center" style={{ gap: 10, padding: "20px 0 3px" }}>
+              <span style={{ fontFamily: SERIF, fontSize: 20, letterSpacing: "0.14em", color: "var(--cw-ink)" }}>{monthName(g.month)}</span>
+              <span className="kfs-cw-num" style={{ fontSize: 14, color: "var(--cw-faint)", alignSelf: "flex-end", paddingBottom: 3 }}>
+                {g.year}
+              </span>
+              <span aria-hidden="true" className="flex-1" style={{ height: 1, background: "var(--cw-hair)", marginLeft: 6 }} />
+              <span className="kfs-cw-count kfs-cw-num" style={{ fontSize: 15, color: "var(--cw-soft)" }}>
+                {pad2(g.items.length)}
+              </span>
+            </div>
+            {/* 每个月最后一行底下不画线：下一个月份那一行自己带着一道，两道叠着嫌多 */}
+            {g.items.map((e, i) => (
+              <Row key={e.id} e={e} no={nos.get(e.id)} last={i === g.items.length - 1} rows={rows} hadOpen={hadOpen} onOpen={onOpen} onLong={(x, rect) => setAct({ e: x, rect, at: Date.now(), armed: false })} />
+            ))}
+          </section>
         ))}
       </div>
 

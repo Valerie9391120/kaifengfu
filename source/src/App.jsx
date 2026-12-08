@@ -7182,7 +7182,7 @@ export default function App({ account = {} }) {
       {dibaoOpen && <DibaoPage now={now} onBack={() => setDibaoOpen(false)} />}
 
       {thOpen && <TuhuaPage entries={withBlanks(thList, blanksNow())} imgOf={thImgOf} now={now} onBack={() => setThOpen(false)} onRemove={dropTh} onRename={renameTh} states={draws} onPaint={paintTh} />}
-      {cw.open && <ChongwenPage entries={cw.list} now={now} onBack={() => cw.setOpen(false)} onOpen={cw.openOne} onRemove={cw.drop} onRename={cw.rename} />}
+      {cw.open && <ChongwenPage entries={cw.list} onBack={() => cw.setOpen(false)} onOpen={cw.openOne} onRemove={cw.drop} onRename={cw.rename} />}
 
       {historyOpen && (
         <HistoryPage

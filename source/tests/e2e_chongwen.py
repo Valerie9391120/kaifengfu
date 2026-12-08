@@ -1,6 +1,10 @@
 # 崇文院：南衙里收他写的文档、做的网页的那一栏（见 src/chongwen.js、src/app/useChongwen.js、src/panels/ChongwenPage.jsx）。
 # 自动收、翻一遍补收、混排加筛选、点开、改名字、删、删了对话还在、她按停没蹦出来的不算。
+# 样子（12 月 7、8 日照概念图改的）：三个大字是画出来的、筛选上的份数补两位、照月份分段、序号和日期、每个月最后一行底下不画线、
+# 花和字跟着主题走（四个主题各一身牡丹，只取眼下那一张）、花不挨着“院”字。
 import json, os, re, sys, time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 from mailkit import *
 
@@ -11,7 +15,24 @@ def shot(page, name):
 SEED = """(recs) => new Promise((res, rej) => { const o = indexedDB.open('kfs-local'); o.onsuccess = () => { const tx = o.result.transaction('kv', 'readwrite');
   recs.forEach((r) => tx.objectStore('kv').put({ k: r[0], v: r[1], dirty: 1, del: 0 })); tx.oncomplete = () => res(true); tx.onerror = () => rej(tx.error); }; o.onerror = () => rej(o.error); })"""
 ROWS = """() => [...document.querySelectorAll('.kfs-nanya .kfs-nanya-row')].map((b) => { const t = b.children[1].children; return { name: t[0].textContent, sub: t[1].textContent }; })"""
-LIST = """() => [...document.querySelectorAll('.kfs-cw .kfs-cw-row')].map((r) => ({ id: r.dataset.cw, name: r.querySelector('.kfs-cw-name').textContent, sub: r.querySelector('.kfs-cw-sub').textContent, label: r.getAttribute('aria-label') }))"""
+LIST = """() => [...document.querySelectorAll('.kfs-cw .kfs-cw-row')].map((r) => ({ id: r.dataset.cw, name: r.querySelector('.kfs-cw-name').textContent, sub: r.querySelector('.kfs-cw-sub').textContent, label: r.getAttribute('aria-label'),
+  no: r.querySelector('.kfs-cw-no').textContent, date: r.querySelector('.kfs-cw-date').textContent, line: getComputedStyle(r).borderBottomColor }))"""
+# 照月份分的段：哪个月、那一行写的什么、段里是哪几份
+GROUPS = """() => [...document.querySelectorAll('.kfs-cw .kfs-cw-group')].map((g) => ({ key: g.dataset.month, head: g.querySelector('.kfs-cw-month').textContent, ids: [...g.querySelectorAll('.kfs-cw-row')].map((r) => r.dataset.cw) }))"""
+# 页面里的钟点是都柏林的（mailkit 的 IPHONE），这头照同一个时区算哪月哪天
+TZ = ZoneInfo("Europe/Dublin")
+CN = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"]
+def when(ms): return datetime.fromtimestamp(ms / 1000, TZ)
+def day(ms): return when(ms).strftime("%m.%d")
+def months(pairs):
+    """pairs：[(编号, 钟点)…]（新的在前）→ 页面上该分成的段：[{key, head, ids}]"""
+    out = []
+    for cid, ms in pairs:
+        d = when(ms); key = f"{d.year}-{d.month:02d}"
+        if out and out[-1]["key"] == key: out[-1]["ids"].append(cid)
+        else: out.append({"key": key, "year": d.year, "month": d.month, "ids": [cid]})
+    return [{"key": g["key"], "head": f"{CN[g['month'] - 1]}月{g['year']}{len(g['ids']):02d}", "ids": g["ids"]} for g in out]
+def clear(c): return c.replace(" ", "") in ("rgba(0,0,0,0)", "transparent")
 TABS = """() => [...document.querySelectorAll('.kfs-cw .kfs-cw-filters [role=tab]')].map((b) => ({ t: b.textContent, on: b.getAttribute('aria-selected') === 'true' }))"""
 QUIET = "!document.querySelector('.kfs-typing')"
 # 本地存档里某个开头的钥匙（还在的那些：删了的不算）
@@ -66,7 +87,9 @@ def run():
         ok(sub_of(r0) == "还空着", f"一份都没有的时候，那一行的小字写“还空着”（{sub_of(r0)}）")
         ok(pa.locator(".kfs-cw-empty").inner_text().startswith("还空着") and len(rows(pa)) == 0, "点进去：一页空的，写着他写了、做了会自己收进来")
         tabs = pa.evaluate(TABS)
-        ok([t["t"] for t in tabs] == ["全部0", "文书0", "网页0"] and [t["on"] for t in tabs] == [True, False, False], f"顶上三颗：全部、文书、网页，各跟着有几份；一进来是“全部”（{tabs}）")
+        ok([t["t"] for t in tabs] == ["全部00", "文书00", "网页00"] and [t["on"] for t in tabs] == [True, False, False], f"顶上三样：全部、文书、网页，各跟着有几份（补成两位）；一进来是“全部”（{tabs}）")
+        head = pa.evaluate("""() => { const t = document.querySelector('.kfs-cw .kfs-cw-title'); const p = t && t.querySelector('svg path'); return { label: t && t.getAttribute('aria-label'), role: t && t.getAttribute('role'), d: p ? p.getAttribute('d').length : 0, groups: document.querySelectorAll('.kfs-cw .kfs-cw-group').length }; }""")
+        ok(head["label"] == "崇文院" and head["role"] == "img" and head["d"] > 5000 and head["groups"] == 0, f"左上角三个大字是画出来的一条路径（念得出“崇文院”）；空着的时候没有月份那一行（{head}）")
         shot(pa, "1_empty")
         back(pa)
 
@@ -123,15 +146,24 @@ def run():
         ids = [x["id"] for x in ls]
         ok(len(ls) == 6 and ids[0] == live and ids[-1] == "d.o1m.1" and set(ids[1:3]) == {"p.o3m.0", "d.o3m.1"} and ids[3] == "d.o3old.0" and ids[4] == "p.o2m.0", f"六份混在一起，新的在上、旧的在下（{ids}）")
         by = {x["id"]: x for x in ls}
-        ok(by[live]["name"] == "冬至的信.md" and re.fullmatch(r"\d+月\d+日 · %d 字" % len(text_live), by[live]["sub"]) is not None, f"文书那一行：名字，底下哪天、多少字（{by[live]['sub']}）")
-        ok(by["p.o2m.0"]["name"] == "接元宝" and by["p.o2m.0"]["sub"].endswith(" · 网页") and by["p.o3m.0"]["sub"].endswith(" · 网页 · 改过的一版") and by["d.o3m.1"]["sub"].endswith(" 字 · 没写完"),
+        ok(by[live]["name"] == "冬至的信.md" and by[live]["sub"] == "文书 · %d 字" % len(text_live), f"文书那一行：名字，底下“文书 · 多少字”（{by[live]['sub']}）")
+        ok(by["p.o2m.0"]["name"] == "接元宝" and by["p.o2m.0"]["sub"] == "网页" and by["p.o3m.0"]["sub"] == "网页 · 改过的一版" and by["d.o3m.1"]["sub"].startswith("文书 · ") and by["d.o3m.1"]["sub"].endswith(" 字 · 没写完"),
            f"网页那一行写“网页”，改过的一版、没写完的各说一声（{by['p.o3m.0']['sub']}；{by['d.o3m.1']['sub']}）")
+        # 序号、日期、照月份分段
+        at = {x: entry(pa, x)["at"] for x in ids}
+        ok([x["no"] for x in ls] == ["01", "02", "03", "04", "05", "06"] and all(x["date"] == day(at[x["id"]]) for x in ls), f"每行最左是序号（从新到旧 01 起），最右是哪月哪天（{[(x['no'], x['date']) for x in ls]}）")
+        want = months([(x, at[x]) for x in ids])
+        gs = pa.evaluate(GROUPS)
+        ok(gs == want and len(want) >= 2, f"照月份分段：每段一行写着汉字月份、哪一年、这个月几份，段里还是新的在上（{[(g['head'], len(g['ids'])) for g in gs]}）")
+        tails = {g["ids"][-1] for g in gs}
+        ok(all(clear(x["line"]) == (x["id"] in tails) for x in ls), f"行和行之间一道发丝线；每个月最后一行底下不画（{[(x['no'], x['line']) for x in ls]}）")
         ok(by[live]["label"] == "文书 冬至的信.md" and by["p.o2m.0"]["label"] == "网页 接元宝", "每一行念得出是文书还是网页")
         tabs = pa.evaluate(TABS)
-        ok([t["t"] for t in tabs] == ["全部6", "文书4", "网页2"], f"顶上三颗跟着的数：全部 6、文书 4、网页 2（{[t['t'] for t in tabs]}）")
+        ok([t["t"] for t in tabs] == ["全部06", "文书04", "网页02"], f"顶上三样跟着的数：全部 06、文书 04、网页 02（{[t['t'] for t in tabs]}）")
         shot(pa, "2_all")
         pa.get_by_role("tab", name=re.compile("^网页")).click(); pa.wait_for_timeout(300)
         ok([x["id"] for x in rows(pa)] == ["p.o3m.0", "p.o2m.0"] and [t["on"] for t in pa.evaluate(TABS)] == [False, False, True], "点“网页”：只剩两份网页，还是新的在上")
+        ok([x["no"] for x in rows(pa)] == ["01", "02"] and pa.evaluate(GROUPS) == months([(x, at[x]) for x in ["p.o3m.0", "p.o2m.0"]]), "筛过以后序号从 01 重新数，月份那一行的份数也只算筛出来的")
         shot(pa, "3_pages")
         pa.get_by_role("tab", name=re.compile("^文书")).click(); pa.wait_for_timeout(300)
         ok(len(rows(pa)) == 4 and all(x["id"].startswith("d.") for x in rows(pa)), "点“文书”：只剩四份文书")
@@ -183,7 +215,7 @@ def run():
         pa.locator(".kfs-cw-drop").click(); pa.wait_for_timeout(300); pa.locator(".kfs-cw-drop").click(); pa.wait_for_timeout(600)
         ok("d.o3old.0" not in [x["id"] for x in rows(pa)] and len(rows(pa)) == 5 and entry(pa, "d.o3old.0") == {"v": 1, "gone": True, "saved": entry(pa, "d.o3old.0")["saved"]} and pa.evaluate(KV, "kfs2:cwt:d.o3old.0") is None,
            "再点一次：这一份没了；留着一个“她删了”的记号，拷过来的字删掉")
-        ok([t["t"] for t in pa.evaluate(TABS)] == ["全部5", "文书3", "网页2"], "顶上的数跟着少一份")
+        ok([t["t"] for t in pa.evaluate(TABS)] == ["全部05", "文书03", "网页02"], "顶上的数跟着少一份")
         back(pa)
         pa.reload(); kite(pa); pa.wait_for_timeout(1200)
         r2 = open_cw(pa)
@@ -281,12 +313,36 @@ def run():
         gone = entry(pa, "d.n1m.0")
         ok("d.n1m.0" not in [x["id"] for x in rows(pa)] and len(rows(pa)) == 5 and gone and gone.get("gone") is True and pa.evaluate(KV, "kfs2:cwt:d.n1m.0") is None,
            "再点一次：这一份删了（留着“她删了”的记号，拷过来的字删掉），跟长按菜单里删的是同一个删法")
-        ok([t["t"] for t in pa.evaluate(TABS)] == ["全部5", "文书3", "网页2"] and pa.locator('.kfs-cw-item[data-open="1"]').count() == 0, "顶上的数跟着少一份；没有哪一行还开着")
+        ok([t["t"] for t in pa.evaluate(TABS)] == ["全部05", "文书03", "网页02"] and pa.locator('.kfs-cw-item[data-open="1"]').count() == 0, "顶上的数跟着少一份；没有哪一行还开着")
         long_press(pa, row(pa, "d.o1m.1"))
         ok(pa.evaluate("[...document.querySelectorAll('.kfs-cw-menu button')].map((b) => b.textContent)") == ["改名字", "删掉这份"], "长按照旧出那张小菜单（改名字还从这儿走）")
         pa.locator(".kfs-cw-menu").click(position={"x": 5, "y": 5}); pa.wait_for_timeout(600)
         back(pa)
         ok(sub_of(nanya(pa)) == "收了 5 份", "南衙那一行少了一份")
+
+        # ================= 跟着主题走：四个主题各一身牡丹、字和线用主题的颜色 =================
+        pa.locator(".kfs-nanya-row", has_text="崇文院").click()
+        pa.locator(".kfs-cw").wait_for(timeout=5000); pa.wait_for_timeout(900)
+        LOOK = """async () => { const q = (s) => document.querySelector('.kfs-cw ' + s); const peony = q('.kfs-cw-peony'); const title = q('.kfs-cw-title');
+          const bg = getComputedStyle(peony).backgroundImage; const url = (bg.match(/url\\("?([^")]+)"?\\)/) || [])[1] || '';
+          const res = url ? await fetch(url) : null;
+          return { url, status: res ? res.status : 0, type: res ? res.headers.get('content-type') : '', title: getComputedStyle(title).color, ink: getComputedStyle(q('.kfs-cw-name')).color,
+            gap: Math.round(peony.getBoundingClientRect().left - title.querySelector('svg').getBoundingClientRect().right), click: getComputedStyle(peony).pointerEvents,
+            glass: [...document.querySelectorAll('.kfs-cw .kfs-cw-row, .kfs-cw .kfs-cw-filters button')].filter((e) => { const c = getComputedStyle(e); return (c.backdropFilter && c.backdropFilter !== 'none') || (c.webkitBackdropFilter && c.webkitBackdropFilter !== 'none'); }).length }; }"""
+        looks = {}
+        for t in ["qinglv", "dingxiang", "baizhou", "heiye"]:
+            pa.evaluate("(t) => document.documentElement.setAttribute('data-kfs-theme', t)", t); pa.wait_for_timeout(700)
+            looks[t] = pa.evaluate(LOOK)
+            shot(pa, "11_theme_" + t)
+        pa.evaluate("document.documentElement.setAttribute('data-kfs-theme', 'qinglv')"); pa.wait_for_timeout(300)
+        ok(all(("cw-peony-" + t + "-") in v["url"] and v["status"] == 200 and "webp" in (v["type"] or "") for t, v in looks.items()) and len({v["url"] for v in looks.values()}) == 4,
+           f"右上角那枝牡丹一个主题一身，换主题就换成那一张，都取得到（{[v['url'].split('/')[-1] for v in looks.values()]}）")
+        ok(len({v["title"] for v in looks.values()}) == 4 and len({v["ink"] for v in looks.values()}) == 4, f"三个大字、清单上的字跟着主题换颜色（{[v['title'] for v in looks.values()]}）")
+        ok(all(v["gap"] >= 8 and v["click"] == "none" and v["glass"] == 0 for v in looks.values()), f"花离“院”字留着空、点不着；行和筛选上没有毛玻璃（{[(v['gap'], v['glass']) for v in looks.values()]}）")
+        face = pa.evaluate("""async () => { const st = document.querySelector('style[data-kfs-cw-face]'); const got = await document.fonts.load('italic 500 14px "KFS CwNum"', '0123456789.');
+          return { style: !!st, n: document.querySelectorAll('style[data-kfs-cw-face]').length, loaded: got.length, fam: getComputedStyle(document.querySelector('.kfs-cw .kfs-cw-no')).fontFamily, it: getComputedStyle(document.querySelector('.kfs-cw .kfs-cw-date')).fontStyle }; }""")
+        ok(face["style"] and face["n"] == 1 and face["loaded"] == 1 and face["fam"].startswith('"KFS CwNum"') and face["it"] == "italic", f"序号、日期用的斜体数字那款字挂上了、取得到，只挂一回（{face}）")
+        back(pa)
 
         ok(not errs, "页面没有报错" + (f"：{errs[:2]}" if errs else ""))
         browser.close()

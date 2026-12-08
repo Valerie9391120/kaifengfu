@@ -1,4 +1,5 @@
-# 侧栏顶上“開封府”那三个字：python3 tools/make_title.py <qiji-combo.ttf>（在 source/ 里跑），生成 src/ui/art/title.js。
+# 侧栏顶上“開封府”那三个字、崇文院那一页的“崇文院”三个字：python3 tools/make_title.py <qiji-combo.ttf>（在 source/ 里跑），
+# 生成 src/ui/art/title.js、src/ui/art/chongwenTitle.js。
 #
 # 这三个字固定用秘戏钱匣卷轴上那款刻本体，不跟着系统的字体走。
 # 字是齊伋體（Qiji，Copyright (c) 2020 Lingdong Huang，SIL Open Font License 1.1，保留字体名 QIJI；
@@ -17,32 +18,39 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.boundsPen import BoundsPen
 
-TEXT = "開封府"
 GAP = 190
+
+# 一处一份：写哪几个字、存到哪儿、文件顶上那句说明
+TITLES = [
+    ("開封府", "src/ui/art/title.js", "侧栏顶上“開封府”三个字（App.jsx 的侧栏那里）"),
+    # 崇文院那一页左上角的三个大字（2026 年 12 月 7 日她定的：跟侧栏那三个字用同一款刻本体，也画成路径）。三个字刻本里都有，不用换繁体
+    ("崇文院", "src/ui/art/chongwenTitle.js", "崇文院那一页左上角“崇文院”三个字（panels/ChongwenPage.jsx）"),
+]
 
 if len(sys.argv) != 2:
     sys.exit("用法：python3 tools/make_title.py <qiji-combo.ttf>")
 font = TTFont(sys.argv[1])
 cmap, glyphs = font.getBestCmap(), font.getGlyphSet()
-path = SVGPathPen(glyphs, ntos=lambda v: str(int(round(v))))
-whole = BoundsPen(glyphs)
-x = 0
-for ch in TEXT:
-    g = glyphs[cmap[ord(ch)]]
-    own = BoundsPen(glyphs)
-    g.draw(own)
-    left, _, right, _ = own.bounds
-    for pen in (path, whole):
-        g.draw(TransformPen(pen, (1, 0, 0, -1, x - left, 0)))  # 字体里 y 朝上，SVG 里朝下
-    x += (right - left) + GAP
-x0, y0, x1, y1 = [int(round(v)) for v in whole.bounds]
-out = (
-    "// 侧栏顶上“開封府”三个字（App.jsx 的侧栏那里）：齊伋體的轮廓画成一条路径。\n"
-    "// 齊伋體 Qiji, Copyright (c) 2020 Lingdong Huang, SIL Open Font License 1.1（static/jinhui/OFL.txt）。\n"
-    "// 这个文件是 tools/make_title.py 生成的，别手改：换字、换字距，去改那边重新生成。\n"
-    f"// BOX 是这条路径占的框（给 viewBox 用）：左、上、宽、高，一个字一千个单位。\n"
-    f"export const BOX = [{x0}, {y0}, {x1 - x0}, {y1 - y0}];\n"
-    f'export const PATH =\n  "{path.getCommands()}";\n'
-)
-open("src/ui/art/title.js", "w", encoding="utf-8").write(out)
-print(f"src/ui/art/title.js：{len(out)} 个字符，框 {x1 - x0}×{y1 - y0}")
+for TEXT, OUT, WHAT in TITLES:
+    path = SVGPathPen(glyphs, ntos=lambda v: str(int(round(v))))
+    whole = BoundsPen(glyphs)
+    x = 0
+    for ch in TEXT:
+        g = glyphs[cmap[ord(ch)]]
+        own = BoundsPen(glyphs)
+        g.draw(own)
+        left, _, right, _ = own.bounds
+        for pen in (path, whole):
+            g.draw(TransformPen(pen, (1, 0, 0, -1, x - left, 0)))  # 字体里 y 朝上，SVG 里朝下
+        x += (right - left) + GAP
+    x0, y0, x1, y1 = [int(round(v)) for v in whole.bounds]
+    out = (
+        f"// {WHAT}：齊伋體的轮廓画成一条路径。\n"
+        "// 齊伋體 Qiji, Copyright (c) 2020 Lingdong Huang, SIL Open Font License 1.1（static/jinhui/OFL.txt）。\n"
+        "// 这个文件是 tools/make_title.py 生成的，别手改：换字、换字距，去改那边重新生成。\n"
+        f"// BOX 是这条路径占的框（给 viewBox 用）：左、上、宽、高，一个字一千个单位。\n"
+        f"export const BOX = [{x0}, {y0}, {x1 - x0}, {y1 - y0}];\n"
+        f'export const PATH =\n  "{path.getCommands()}";\n'
+    )
+    open(OUT, "w", encoding="utf-8").write(out)
+    print(f"{OUT}：{len(out)} 个字符，框 {x1 - x0}×{y1 - y0}")

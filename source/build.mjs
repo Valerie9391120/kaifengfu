@@ -299,6 +299,20 @@ define.__KFS_TUHUA_ASSETS__ = JSON.stringify({
   vases: Array.from({ length: 10 }, (_, i) => thAsset(`vase${i + 1}.webp`)),
 });
 
+// 崇文院那一页的牡丹（恩师画的一枝，照四个主题各上了一身颜色）和斜体数字（Cormorant Garamond 里截的 0–9）：tools/make_chongwen_art.py 生成在 static/chongwen/。
+// 名字带指纹；点进崇文院才取。字的授权全文跟着放一份
+const cwAsset = (f, name) => {
+  const buf = fs.readFileSync(`static/chongwen/${f}`);
+  const out = `cw-${name}-${hash(buf)}${f.slice(f.lastIndexOf("."))}`;
+  fs.writeFileSync(`${OUT}/assets/${out}`, buf);
+  return `./assets/${out}`;
+};
+define.__KFS_CHONGWEN_ASSETS__ = JSON.stringify({
+  peony: Object.fromEntries(["qinglv", "dingxiang", "baizhou", "heiye"].map((t) => [t, cwAsset(`peony-${t}.webp`, `peony-${t}`)])),
+  num: cwAsset("num.woff", "num"),
+});
+fs.copyFileSync("static/chongwen/OFL-Cormorant.txt", `${OUT}/assets/cw-OFL-Cormorant.txt`);
+
 const result = await build({
   entryPoints: ["src/main.jsx"],
   bundle: true,

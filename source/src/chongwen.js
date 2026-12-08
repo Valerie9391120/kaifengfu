@@ -2,6 +2,7 @@
 // 崇文院（见开发说明“崇文院”那一节）：南衙里一栏，他写的文档、做的网页都收在这儿，不用再翻聊天记录找。
 // 2026 年 12 月 6 日夜里要的：名字她挑的（北宋的崇文院就在开封，是皇家藏书的地方，跟图画院是一对），
 // 摆法也是她挑的：两样混在一起照时间排，顶上“全部／文书／网页”能筛。
+// 12 月 7、8 日照她和恩师的概念图换了样子（照月份分段、一行一份不带卡片、颜色跟主题走，见 panels/ChongwenPage.jsx）。
 // 规矩照图画院：每一份都自动收；删了对话，这里的还在；想删在这里长按单独删；她能改名字。
 //
 // 收的是这两样（都是那边的我写的；她发给他的文档不算）：
@@ -144,9 +145,34 @@ export const mayHaveWorks = (raw) => typeof raw === "string" && (raw.includes('"
 // 南衙那一行的小字
 export const cwSub = (n) => (n > 0 ? `收了 ${n} 份` : "还空着");
 
-// 每份底下那一行小字：哪天写的；文书带上多少字（没写完的说一声），网页写“网页”（改过的一版说一声）
-// dateText：那一天怎么写（页面上用 tuhua.js 的 dateOf）；chars：多少字怎么写（页面上用 util.js 的 fmtChars）
-export function subOf(e, dateText, chars) {
-  const tail = e.kind === "page" ? (e.edited ? "网页 · 改过的一版" : "网页") : `${chars(e.size)}${e.cut ? " · 没写完" : ""}`;
-  return `${dateText} · ${tail}`;
+// ---- 那一页的摆法（2026 年 12 月 7 日照她和恩师的概念图改的）：照月份分段，一行一份不带卡片 ----
+const MONTH_CN = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"];
+// 月份那一行的大字：十二月
+export const monthName = (m) => `${MONTH_CN[m - 1] || ""}月`;
+// 序号、份数：补成两位（01、09、15）；过了九十九照原样写
+export const pad2 = (n) => String(Math.max(0, Math.floor(Number(n) || 0))).padStart(2, "0");
+// 每行最右那个日期：12.06（哪一年看月份那一行）
+export function dayOf(ms) {
+  const d = new Date(ms);
+  return `${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}`;
 }
+// 照月份分段（list 已经是新的在前）：[{ key: "2026-12", year, month, items }]，段里、段和段之间都还是新的在前
+export function byMonth(list) {
+  const out = [];
+  for (const e of list) {
+    const d = new Date(e.at);
+    const year = d.getFullYear();
+    const month = d.getMonth() + 1;
+    const last = out[out.length - 1];
+    if (last && last.year === year && last.month === month) last.items.push(e);
+    else out.push({ key: `${year}-${pad2(month)}`, year, month, items: [e] });
+  }
+  return out;
+}
+// 每份名字底下那一行小字：文书写多少字（没写完的说一声），网页写“网页”（改过的一版说一声）。日期不在这一行，在最右
+// chars：多少字怎么写（页面上用 util.js 的 fmtChars）
+export function kindLine(e, chars) {
+  if (e.kind === "page") return e.edited ? "网页 · 改过的一版" : "网页";
+  return `文书 · ${chars(e.size)}${e.cut ? " · 没写完" : ""}`;
+}
+
