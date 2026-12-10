@@ -24,6 +24,20 @@ export function memeSrc(file) {
   return m ? `data:${m.mime};base64,${m.b64}` : PICS[file] || RAW_BASE + file;
 }
 
+// 他发的表情包，落地的时候没认出来的（存着的是他写的那几个字：一个旧名字、抄岔了的号……，见 memeBook.js 的 findMeme）：
+// 画的时候照眼下的库再认一回。怎么认是 App.jsx 给的（它手里有眼下那一本），这里只是替画面上各处转一道
+let finder = null;
+export const setMemeFinder = (fn) => {
+  finder = typeof fn === "function" ? fn : null;
+};
+// 认成哪一张的编号；认不出的回 ""
+export function resolveMeme(file) {
+  if (!file) return "";
+  if (MEME_MAP[file] || PICS[file]) return file;
+  const e = finder ? finder(file) : null;
+  return e && e.file ? e.file : "";
+}
+
 // ---------- README解析（部署后用来同步新表情包） ----------
 // 仓库里新加的表情包：已经烤进来的不算；文件名一样、只是扩展名不同的也不算（比如 .png 和 .jpg）
 const stemOf = (f) => String(f || "").toLowerCase().replace(/\.[a-z0-9]+$/, "");

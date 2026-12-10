@@ -71,6 +71,8 @@ export function splitMarks(text) {
   while ((m = re.exec(text)) !== null) {
     // 照抄名帖里教的写法 [NAME:新名字]：是在讲怎么改，不是真改，留着当字显示
     if (!m[1] && cleanMarkName(m[3]) === NAME_PLACEHOLDER) continue;
+    // 同理，照抄教的写法 [MEME:号-名字]（旧的是 [MEME:名字]）：是在讲怎么发，不是真发
+    if (m[1] === "MEME" && (m[2] === "号-名字" || m[2] === "名字")) continue;
     if (m.index > last) parts.push({ type: "text", value: text.slice(last, m.index) });
     if (m[1]) parts.push({ type: m[1] === "AVATAR" ? "avatar" : "meme", value: m[2] });
     else parts.push({ type: "name", value: m[3] });

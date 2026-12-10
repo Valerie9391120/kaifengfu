@@ -1,14 +1,15 @@
 // 表情包库（src/memeBook.js）和翻库那一样工具（src/bookTools.js）：纯算的那一部分
 import {
-  MEME_BOOK_KEY, memePicKey, MEME_NAME_MAX, MEME_DESC_MAX, isOwnMeme, memeName, memeDesc, readMemeBook, packMemeBook, withExtras, named, usable,
+  MEME_BOOK_KEY, MEME_NO_KEY, memePicKey, MEME_NAME_MAX, MEME_DESC_MAX, isOwnMeme, memeName, memeDesc, readMemeBook, packMemeBook, withExtras, named, usable,
+  readMemeNos, packMemeNos, withNos, viewOf, looseMeme, memeTag,
   lookupMeme, findMeme, settleMemes, addMeme, nameTaken, freeName, describeMeme, dropMemes, frontMemes,
   MEME_RULE, MEME_INDEX_HEAD, MEME_EMPTY, memeSection, MEME_DESC_RULE, memeDescRedo, memeDescDup, MEME_DESC_LEAD, parseMemeDesc, memeLine,
 } from "../src/memeBook.js";
 import { BOOK_TOOL, BOOK_TOOLS, BOOK_NAMES, isBookCall, BOOK_NOTE, lookBook, runBookCalls, cutBook } from "../src/bookTools.js";
-import { MEME_DATA, memeSrc, memePic, setMemePic, RAW_BASE } from "../src/memes.js";
+import { MEME_DATA, memeSrc, memePic, setMemePic, setMemeFinder, resolveMeme, RAW_BASE } from "../src/memes.js";
 import { parseReply } from "../src/reply.js";
 import { buildSystem } from "../src/prompt/system.js";
-import { memeNote, memeLabel } from "../src/prompt/messages.js";
+import { memeNote, memeLabel, buildMessages } from "../src/prompt/messages.js";
 
 let pass = 0, failN = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("ok:", m); } else { failN++; console.log("FAIL:", m); } };
@@ -93,14 +94,14 @@ setMemePic("uaaa1", null);
 ok(memePic("uaaa1") === null, "图删了就没了");
 
 // ---- 名帖 ----
-ok(MEME_RULE === "想发表情包就单独一行写 [MEME:名字]，它会单独显示成一条。只能用表情包库里有的名字，宁缺毋滥，不是每次都要发。", "【回复格式】里发表情包那一条");
-ok(MEME_INDEX_HEAD === "表情包库（这里只列名字。每张图上写了什么、适合什么心情没抄在这里：光看名字拿不准，或者想照心情找一张的时候，用 book_look 翻，book 写 memes，query 写要找的词，不写就是整本）：" && MEME_EMPTY === "表情包库眼下是空的，先不发表情包。", "名帖最后那一段的抬头；库空着时的那一句");
+ok(MEME_RULE === "想发表情包就单独一行写 [MEME:号-名字]（号和名字照表情包库里的那一项原样抄），它会单独显示成一条。只能用表情包库里有的，宁缺毋滥，不是每次都要发。", "【回复格式】里发表情包那一条（12 月 10 日起照“号-名字”写）");
+ok(MEME_INDEX_HEAD === "表情包库（这里只列号和名字，一项写成“号-名字”。每张图上写了什么、适合什么心情没抄在这里：光看名字拿不准，或者想照心情找一张的时候，用 book_look 翻，book 写 memes，query 写要找的词，不写就是整本）：" && MEME_EMPTY === "表情包库眼下是空的，先不发表情包。", "名帖最后那一段的抬头；库空着时的那一句");
 const sec = memeSection(book.list);
-ok(sec === `${MEME_INDEX_HEAD}\n${usable(book).map((e) => e.name).join("、")}` && sec.split("\n").length === 2 && !sec.includes(".jpg") && !sec.includes("图上文字：") && !sec.includes("｜"), "那一段：抬头，下面一行名字，顿号隔开；没有文件名、图上文字、情绪");
+ok(sec === `${MEME_INDEX_HEAD}\n${usable(book).map((e) => e.name).join("、")}` && sec.split("\n").length === 2 && !sec.includes(".jpg") && !sec.includes("图上文字：") && !sec.includes("｜"), "那一段（还没对上号的一本）：抬头，下面一行名字，顿号隔开；没有文件名、图上文字、情绪");
 ok(memeSection([]) === MEME_EMPTY && memeSection([{ file: "ux1", name: "", pic: true }]) === MEME_EMPTY, "库空着、只有没名字的：那一句");
 const sys = buildSystem({ now: new Date(2026, 10, 29, 20, 0), memeList: book.list, hisAvatarName: "", memDocs: [{ name: "名帖", content: "x" }] });
 ok(sys.staticText.endsWith(sec) && sys.staticText.includes(MEME_RULE) && !sys.staticText.includes("表情包索引（文件名") && !sys.staticText.includes("[MEME:文件名]") && !sys.staticText.includes(MEME_DATA[0].file),
-  "名帖：最后是只列名字的那一段，【回复格式】里是照名字发；一个文件名都没有");
+  "名帖：最后是表情包库那一段，【回复格式】里是照“号-名字”发；一个文件名都没有");
 const sysBig = buildSystem({ now: new Date(2026, 10, 29, 20, 0), memeList: Array.from({ length: 200 }, (_, i) => ({ file: "u" + i.toString(36) + "x", name: "表情包" + i, text: "图上的一句话写在这里", tone: "开心、得意、炫耀、撒娇", pic: true })), hisAvatarName: "", memDocs: [] });
 const secBig = sysBig.staticText.slice(sysBig.staticText.indexOf("表情包库（"));
 ok(secBig.length < 2200, `两百张的那一段不到两千二百字（${secBig.length}）`);
@@ -121,7 +122,7 @@ ok(parseMemeDesc("名字：裹毯子小猪\n图上文字：无\n适用情绪：�
 ok(BOOK_TOOLS.length === 1 && BOOK_TOOL.name === "book_look" && eq(BOOK_TOOL.input_schema.properties.book.enum, ["memes", "avatars"]) && eq(BOOK_TOOL.input_schema.required, ["book"]) && BOOK_NAMES.has("book_look") && isBookCall({ name: "book_look" }) && !isBookCall({ name: "diary_read" }) && !isBookCall(null),
   "翻库那一样叫 book_look：翻表情包库（memes）、翻头像册（avatars）");
 const mouse = book.list.find((e) => e.file === "uaaa1");
-ok(memeLine(mouse) === "得意的开封老鼠｜图上文字：得意的开封老鼠｜适用情绪：得意、炫耀", "翻回来一张一行：名字｜图上文字｜适用情绪");
+ok(memeLine(mouse) === "得意的开封老鼠｜图上文字：得意的开封老鼠｜适用情绪：得意、炫耀", "翻回来一张一行：名字｜图上文字｜适用情绪（还没对上号的一本；对上号的见下面“号”那一段）");
 const all = lookBook({ memes: book }, { book: "memes" });
 ok(!all.err && all.note === BOOK_NOTE.memes && all.note === "翻了表情包库" && all.out.includes(`一共 ${usable(book).length} 张`) && all.out.split("\n").length === usable(book).length + 1 && all.out.includes(memeLine(mouse)) && !all.out.includes(".jpg｜") && !all.out.includes("uaaa1"),
   "不写 query：整本，一张一行，没有编号");
@@ -143,6 +144,113 @@ let threw = false;
 try { await runBookCalls([{ id: "b6", name: "book_look", input: { book: "memes" } }], async () => { throw Object.assign(new Error("x"), { code: "badlogin" }); }); } catch (e) { threw = e.code === "badlogin"; }
 ok(threw, "凭据坏了往外抛（闹钟那头）");
 ok(cutBook({ id: "b7", name: "book_look", input: {} }).err && cutBook({ id: "b7", name: "book_look", input: {} }).note === BOOK_NOTE.fail, "回话被截断的那一回：不替他翻");
+
+// =====================================================
+// 号（2026 年 12 月 10 日）：他发表情包照号认，名字跟着写、只当核对
+// =====================================================
+ok(MEME_NO_KEY === "kfs2:memeno" && !MEME_NO_KEY.startsWith(MEME_BOOK_KEY + ":") && MEME_NO_KEY !== MEME_BOOK_KEY && !MEME_NO_KEY.startsWith("kfs2:memethumb:"), "号另存一条，不跟单子、图、仓库小图那几条撞");
+// ---- 给整本对上号 ----
+const n0 = withNos(fresh, {});
+ok(n0.changed && eq(n0.book.list.map((e) => e.no), MEME_DATA.map((_, i) => i + 1)) && Object.keys(n0.nos).length === MEME_DATA.length && n0.nos[MEME_DATA[0].file] === 1 && fresh.list[0].no === undefined,
+  "头一回：照先后从 1 往后给，一张一个；原来那一本不动");
+const n0again = withNos(n0.book, n0.nos);
+ok(!n0again.changed && n0again.book === n0.book && n0again.nos === n0.nos && eq(withNos(fresh, n0.nos).book.list.map((e) => e.no), n0.book.list.map((e) => e.no)), "号存下以后再对：一个不变、不用再存；没挂号的那一本对出来是同样的号");
+ok(eq(withNos(readMemeBook(null, BAKED), {}).nos, n0.nos), "两台设备各算各的：同一本算出来是同样的号");
+// 挪了先后、删了：号跟着那一张走
+const nMoved = withNos(frontMemes(n0.book, [MEME_DATA[5].file]), n0.nos);
+ok(!nMoved.changed && nMoved.book.list[0].file === MEME_DATA[5].file && nMoved.book.list[0].no === 6 && nMoved.book.list[1].no === 1, "挪到最前：号不变（第六张还是 6 号）");
+const nDropped = withNos(dropMemes(n0.book, [MEME_DATA[1].file]).book, n0.nos);
+ok(!nDropped.changed && nDropped.book.gone[0].no === 2 && !nDropped.book.list.some((e) => e.no === 2), "删掉的那张带着它的号走，号不腾出来");
+// 新添的：最大的号往后
+const nAdd = withNos(addMeme(nDropped.book, "unew1"), n0.nos);
+ok(nAdd.changed && nAdd.book.list[0].file === "unew1" && nAdd.book.list[0].no === MEME_DATA.length + 1 && nAdd.nos.unew1 === MEME_DATA.length + 1 && n0.nos.unew1 === undefined, "新添一张：给最大的号加一（删掉的那个 2 号不拿来用）；原来那份号不动");
+// 那张彻底没了（没起名就删了）以后再添：它的号也不再给
+const nGoneNos = { ...nAdd.nos };
+const nNext = withNos(addMeme(nDropped.book, "unew2"), nGoneNos);
+ok(nNext.book.list[0].no === MEME_DATA.length + 2 && nNext.nos.unew1 === MEME_DATA.length + 1, "单子里已经没有的那一张，号还留在那份号里，不给别的用");
+// 撞了号的（两台设备各添了一张）：先来的留着，后面那张另给
+const clash = withNos({ list: [{ file: "ua", name: "甲" }, { file: "ub", name: "乙" }, { file: "uc", name: "丙" }], gone: [] }, { ua: 3, ub: 3, uc: 1, uold: 9 });
+ok(clash.changed && eq(clash.book.list.map((e) => e.no), [3, 10, 1]) && clash.nos.ub === 10 && clash.nos.uold === 9, "撞了号：先后在前的那张留着，后面那张给最大的号加一");
+// 读、存
+ok(eq(readMemeNos(packMemeNos(n0.nos)), n0.nos) && eq(readMemeNos(null), {}) && eq(readMemeNos("{坏了"), {}) && eq(readMemeNos(JSON.stringify({ v: 1, map: { a: 1, b: 0, c: "3", d: 1.5, e: -2, f: 7 } })), { a: 1, f: 7 }) && eq(readMemeNos(JSON.stringify({ v: 1 })), {}),
+  "那份号存了再读是同一份；没有的、坏了的是空的；不是正整数的不要");
+ok(!packMemeBook(n0.book).includes('"no"') && eq(readMemeBook(packMemeBook(n0.book), BAKED).list[0].no, undefined), "号不写进表情包库那一份里（没更新的那头存的时候会把不认得的丢掉）：另存");
+// 仓库里新认的：接在后面给号
+const vx = viewOf(fresh, extras, n0.nos);
+ok(vx.changed && vx.book.list[vx.book.list.length - 1].file === "new_one.png" && vx.book.list[vx.book.list.length - 1].no === MEME_DATA.length + 1 && viewOf(fresh, [], n0.nos).book.list.length === MEME_DATA.length, "眼下的整本：存着的加上仓库里新认的，新认的接着往后给号");
+
+// ---- 认他写的：号做主，名字核对 ----
+let nb = withNos(book, {}).book; // uaaa2（没名字）1 号，uaaa1「得意的开封老鼠」2 号，原来那批从 3 号起（第二张改名叫“改了名的老图”的没存进 book）
+const noOf = (file) => nb.list.find((e) => e.file === file).no;
+const N1 = noOf("uaaa1"), NB0 = noOf(MEME_DATA[0].file), NB3 = noOf(MEME_DATA[3].file);
+const fm = (t) => (findMeme(nb, t) || {}).file || null;
+ok(fm(`${N1}-得意的开封老鼠`) === "uaaa1" && fm(`${N1}`) === "uaaa1" && fm(`#${N1}`) === "uaaa1" && fm(`${N1} 得意的开封老鼠`) === "uaaa1" && fm(`${N1}｜得意的开封老鼠`) === "uaaa1" && fm(`${N1}：得意的开封老鼠`) === "uaaa1" && fm(`「${N1}-得意的开封老鼠」`) === "uaaa1",
+  "照“号-名字”认；只写号、前头带 #、中间隔着空格竖线冒号的、连书名号一起抄的都认");
+ok(fm(`${N1}-以前叫的旧名字`) === "uaaa1" && fm(`${N1}-得意的老鼠`) === "uaaa1", "号对、名字是旧的或者写岔了（库里没有哪张叫这个）：照号认——改名不碍事");
+ok(fm(`${NB3}-得意的开封老鼠`) === "uaaa1" && fm(`${N1}-${MEME_DATA[0].name}`) === MEME_DATA[0].file, "号后头的名字正好是别的一张眼下的名字：号多半抄错了，照名字认");
+ok(fm(`9999-得意的开封老鼠`) === "uaaa1" && fm("9999-没有这一张") === null && fm("9999") === null && fm("0-没有") === null, "号在库里没有：照后头的名字认；名字也没有的不认");
+ok(fm("得意的开封老鼠") === "uaaa1" && fm(MEME_DATA[2].file) === MEME_DATA[2].file && fm(MEME_DATA[2].name) === MEME_DATA[2].file, "旧写法照旧认：只写名字的、原来那批写文件名的");
+ok(fm(`${noOf("uaaa2")}`) === null && fm(`${noOf("uaaa2")}-随便`) === null, "还没名字的那一张（不在他的单子里）：照号也不认");
+const nbGone = withNos(dropMemes(nb, ["uaaa1"]).book, withNos(book, {}).nos).book;
+ok(findMeme(nbGone, `${N1}-得意的开封老鼠`) === null && findMeme(nbGone, `${N1}`) === null && findMeme(nbGone, "uaaa1").file === "uaaa1" && nbGone.gone[0].no === N1, "删掉的那张：照号、照名字都不能再发；旧聊天里照编号还认得");
+// 名字自己是一串数、数开头的
+const digits = withNos({ list: [{ file: "ud1", name: "520" }, { file: "ud2", name: "666爱你" }, { file: "ud3", name: "晚安" }, { file: "ud4", name: "3-2" }], gone: [] }, { ud1: 7, ud2: 520, ud3: 3, ud4: 2 }).book;
+const fd = (t) => (findMeme(digits, t) || {}).file || null;
+ok(fd("520") === "ud1" && fd("7-520") === "ud1" && fd("7") === "ud1" && fd("520-666爱你") === "ud2" && fd("666爱你") === "ud2" && fd("3-晚安") === "ud3" && fd("3") === "ud3" && fd("3-2") === "ud4" && fd("2-3-2") === "ud4",
+  "名字自己是一串数的（520）、数开头的（666爱你）、长得像“号-名字”的（3-2）：整个对得上名字的先算名字，不然才拆成号");
+ok(fd("５２０") === "ud2" || fd("５２０") === "ud1", "全角的数也认");
+// 落地：认成编号
+const parsedN = parseReply(`给你\n[MEME:${N1}-得意的开封老鼠]\n[SPLIT]\n[MEME:${NB0}-改过名以前的名字]\n[MEME:${NB3}]\n[MEME:9999-瞎编的]`);
+const marksN = parsedN.items.filter((it) => it.type === "meme").map((it) => it.file);
+ok(eq(marksN, [`${N1}-得意的开封老鼠`, `${NB0}-改过名以前的名字`, `${NB3}`, "9999-瞎编的"]), `记号里号和名字之间是短横、没有空白：原来的拆法也拆得出（${marksN.join("｜")}）`);
+const settledN = settleMemes(parsedN.items, nb).filter((it) => it.type === "meme").map((it) => it.file);
+ok(eq(settledN, ["uaaa1", MEME_DATA[0].file, MEME_DATA[3].file, "9999-瞎编的"]), `他这一回的表情包：照号认成编号（名字是旧的也认），认不出的原样留着（${settledN.join()}）`);
+const taught = parseReply("要发就写 [MEME:号-名字]，以前是 [MEME:名字]，比如\n[MEME:" + N1 + "-得意的开封老鼠]");
+ok(taught.items.filter((it) => it.type === "meme").length === 1 && taught.items.filter((it) => it.type === "meme")[0].file === `${N1}-得意的开封老鼠` && taught.items.some((it) => it.type === "text" && it.text.includes("[MEME:号-名字]") && it.text.includes("[MEME:名字]")),
+  "他照抄教的写法（[MEME:号-名字]、旧的 [MEME:名字]）是在讲怎么发，不当成发了一张，留着当字");
+ok(looseMeme(nb, "9999-瞎编的") && looseMeme(nb, "等信等到天荒") && !looseMeme(nb, "uaaa1") && !looseMeme(nbGone, "uaaa1") && !looseMeme(nb, MEME_DATA[0].file) && !looseMeme(nb, ""), "还没认出来的那种（存着的是他写的字，不是编号）认得出来");
+
+// ---- 单子、翻库：一项写成“号-名字” ----
+ok(memeTag(nb.list.find((e) => e.file === "uaaa1")) === `${N1}-得意的开封老鼠` && memeTag({ name: "没 号" }) === "没号" && memeTag(null) === "", "一项怎么写：号-名字；还没对上号的只有名字");
+const secN = memeSection(nb.list);
+ok(secN === `${MEME_INDEX_HEAD}\n${usable(nb).map((e) => `${e.no}-${e.name}`).join("、")}` && secN.includes(`${N1}-得意的开封老鼠、`) && !secN.includes(".jpg") && !secN.includes("uaaa1"), "名帖那一段：一项一个“号-名字”，顿号隔开；没有文件名、编号");
+ok(usable(nb).every((e) => fm(memeTag(e)) === e.file), "单子上每一项原样抄进记号里，认回来都是它自己");
+const mouseN = nb.list.find((e) => e.file === "uaaa1");
+ok(memeLine(mouseN) === `${N1}-得意的开封老鼠｜图上文字：得意的开封老鼠｜适用情绪：得意、炫耀`, "翻回来一张一行：号-名字｜图上文字｜适用情绪");
+const allN = lookBook({ memes: nb }, { book: "memes" });
+ok(allN.out.startsWith(`表情包库，一共 ${usable(nb).length} 张（号-名字｜图上文字｜适用情绪）。要发就单独一行写 [MEME:号-名字]，照抄每行最前头那一截：\n`) && allN.out.includes(memeLine(mouseN)) && BOOK_TOOL.description.includes("一张一行（号-名字｜图上文字｜适用情绪）")
+  && lookBook({ memes: nb }, { book: "memes", query: "得意 炫耀" }).out.startsWith("找到 1 张（号-名字｜图上文字｜适用情绪）。要发就单独一行写 [MEME:号-名字]，照抄每行最前头那一截：\n"),
+  "翻库的抬头、工具的说明跟着改成“号-名字”，说明白照抄最前头那一截");
+
+// ---- 寄给他的旧话：他发过的表情包写成眼下的“号-名字” ----
+const himMsg = (raw, items) => ({ id: "h" + Math.random(), role: "him", ts: 1, raw, items });
+const herMsg = (text) => ({ id: "s" + Math.random(), role: "her", ts: 1, text });
+const lookN = (file) => lookupMeme(nb, file);
+const sent = (msgs, ctx = {}) => buildMessages(msgs, {}, lookN, () => null, () => null, () => null, ctx).messages.filter((m) => m.role === "assistant").map((m) => m.content.map((b) => b.text).join(""));
+const old1 = himMsg("给你\n[MEME:以前叫的旧名字]\n再来\n[MEME:得意的开封老鼠]", [{ type: "text", text: "给你" }, { type: "meme", file: MEME_DATA[0].file }, { type: "text", text: "再来" }, { type: "meme", file: "uaaa1" }]);
+ok(eq(sent([herMsg("嗯"), old1]), [`给你\n[MEME:${NB0}-${MEME_DATA[0].name}]\n再来\n[MEME:${N1}-得意的开封老鼠]`]),
+  "他当时照旧名字写的那张：寄回去的是眼下的号和名字（是哪一张照那一条存下的编号认，不看他当时写的字）");
+const old2 = himMsg("[MEME:等信等到天荒]", [{ type: "meme", file: "等信等到天荒" }]);
+const renamedBack = describeMeme(nb, "uaaa1", { name: "等信等到天荒", text: "", tone: "" }).book;
+ok(eq(sent([herMsg("嗯"), old2]), ["[MEME:等信等到天荒]"]) && eq(buildMessages([herMsg("嗯"), old2], {}, (f) => lookupMeme(renamedBack, f), () => null, () => null, () => null, { memeFind: (t) => findMeme(renamedBack, t) }).messages.filter((m) => m.role === "assistant").map((m) => m.content[0].text), [`[MEME:${N1}-等信等到天荒]`]),
+  "落地时没认出来的那一条（存着的是他写的名字）：库里没有就原样；后来库里有这个名字了，寄回去的也换成号和名字");
+const cut = himMsg(`[MEME:uaaa1]\n[MEME:${MEME_DATA[3].file}]`, [{ type: "meme", file: "uaaa1" }]);
+ok(eq(sent([herMsg("嗯"), cut]), [`[MEME:${N1}-得意的开封老鼠]\n[MEME:${NB3}-${MEME_DATA[3].name}]`]), "记号和存下的对不上数的（被掐断过的）：照记号里写的编号现认");
+ok(eq(sent([herMsg("嗯"), himMsg("[MEME:uzzz没有]", [{ type: "meme", file: "uzzz没有" }])]), ["[MEME:uzzz没有]"]), "哪儿都认不出的：原样");
+const noNos = (file) => lookupMeme(book, file);
+ok(eq(buildMessages([herMsg("嗯"), old1], {}, noNos, () => null, () => null, () => null, {}).messages.filter((m) => m.role === "assistant").map((m) => m.content[0].text), [`给你\n[MEME:${MEME_DATA[0].name}]\n再来\n[MEME:得意的开封老鼠]`]), "还没对上号的一本：只写名字");
+
+// ---- 画的时候再认一回 ----
+setMemeFinder(null);
+ok(resolveMeme(MEME_DATA[0].file) === MEME_DATA[0].file && resolveMeme("等信等到天荒") === "" && resolveMeme("") === "" && resolveMeme(null) === "", "没人帮着认的时候：只认包里的那批");
+setMemeFinder((t) => findMeme(renamedBack, t));
+setMemePic("uaaa1", PIC);
+ok(resolveMeme("等信等到天荒") === "uaaa1" && resolveMeme(`${N1}-随便`) === "uaaa1" && resolveMeme("uaaa1") === "uaaa1" && resolveMeme("没有这一张") === "" && memeSrc(resolveMeme("等信等到天荒")) === PIC,
+  "落地时没认出来的（旧名字、号加岔了的名字）：画的时候照眼下的库再认，认出来就是那一张的图；认不出的还是认不出");
+setMemeFinder((t) => findMeme(viewOf(fresh, extras, {}).book, t));
+ok(resolveMeme("new_one.png") === "new_one.png", "仓库里新认的那张（图在仓库、不在包里）：照编号认得");
+setMemePic("uaaa1", null);
+setMemeFinder(null);
 
 console.log(`\n通过 ${pass}  失败 ${failN}`);
 if (failN) process.exit(1);

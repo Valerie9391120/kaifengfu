@@ -119,8 +119,8 @@ const sysArgs = { now: new Date(2026, 10, 18, 15, 0), memeList: MEME_DATA.slice(
 const sysNone = buildSystem(sysArgs), sysBook = buildSystem({ ...sysArgs, hisBook: withDesc });
 ok(sysNone.staticText.includes("【你的头像】\n" + HIS_EMPTY + "\n\n【你的名字】") && sysNone.staticText === buildSystem({ ...sysArgs, hisBook: [] }).staticText, "名帖：册子空着（不传也算空）是那一句");
 ok(sysBook.staticText.includes("【你的头像】\n" + hisSection(withDesc) + "\n\n【你的名字】") && sysBook.nowNote.includes("你现在的头像：「雪地小狐」。") && sysBook.nowNote === sysNone.nowNote, "名帖：册子里有图是那一段话（册子不抄进来）；【此刻】里写着眼下用的那张，不跟着册子变");
-ok(!sysBook.staticText.includes("从下面的表情包索引里挑") && !sysBook.staticText.includes("你的头像你自己做主") && !sysNone.staticText.includes("[AVATAR:文件名]") && sysBook.staticText.includes("表情包库（这里只列名字"),
-  "原来“从表情包索引里挑”的那一段没了；表情包库那一段还在（发表情包用；11 月 29 日起只列名字）");
+ok(!sysBook.staticText.includes("从下面的表情包索引里挑") && !sysBook.staticText.includes("你的头像你自己做主") && !sysNone.staticText.includes("[AVATAR:文件名]") && sysBook.staticText.includes("表情包库（这里只列号和名字"),
+  "原来“从表情包索引里挑”的那一段没了；表情包库那一段还在（发表情包用；11 月 29 日起只列名字，12 月 10 日起是号和名字）");
 
 // ---- 他写 [AVATAR:名字] ----
 const itemsOf = (t) => parseReply(t).items;

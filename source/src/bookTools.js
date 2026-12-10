@@ -1,6 +1,6 @@
 // =====================================================
 // 翻库（book_look）：他自己翻表情包库、翻他的头像册。2026 年 11 月 29 日她定的：
-//   - 表情包库：名帖里只列名字（见 memeBook.js 的 memeSection），图上文字、适用情绪要用的时候再翻；
+//   - 表情包库：名帖里只列号和名字（见 memeBook.js 的 memeSection），图上文字、适用情绪要用的时候再翻；
 //   - 他的头像册：名帖里一张都不抄，只说有这么一本，想换头像了翻一遍整本（见 hisBook.js 的 hisSection）。
 // 两边共用这一样工具。只读：一个字不写，库里的东西只有她在界面上能动。
 // 路子同翻日记、翻梦廊：他回到一半要翻，回话停在 tool_use 上；手机（App.jsx 的 settleCalls）、家里的闹钟（alarm/wake.js）替他翻，
@@ -15,7 +15,7 @@ const TERMS_MAX = 5;
 export const BOOK_TOOL = {
   name: "book_look",
   description:
-    "翻库。book 写 memes：翻表情包库，一张一行（名字｜图上文字｜适用情绪）；query 写要找的词（一个名字、图上的字、一种心情，空格隔开几个词表示都得有），不写就是整本。book 写 avatars：翻她给你攒的头像册，整本，一张一行（名字｜画面｜氛围）。只能看，不能改。",
+    "翻库。book 写 memes：翻表情包库，一张一行（号-名字｜图上文字｜适用情绪）；query 写要找的词（一个名字、图上的字、一种心情，空格隔开几个词表示都得有），不写就是整本。book 写 avatars：翻她给你攒的头像册，整本，一张一行（名字｜画面｜氛围）。只能看，不能改。",
   input_schema: {
     type: "object",
     properties: {
@@ -58,7 +58,7 @@ export function lookBook(books, input = {}) {
   const all = usable(books && books.memes);
   if (!all.length) return { out: "表情包库眼下是空的。", note: BOOK_NOTE.memes, err: false };
   const terms = String(input.query == null ? "" : input.query).toLowerCase().split(/[\s,，、]+/).filter(Boolean).slice(0, TERMS_MAX);
-  if (!terms.length) return { out: fit(all.map(memeLine), `表情包库，一共 ${all.length} 张（名字｜图上文字｜适用情绪）。要发就单独一行写 [MEME:名字]：`), note: BOOK_NOTE.memes, err: false };
+  if (!terms.length) return { out: fit(all.map(memeLine), `表情包库，一共 ${all.length} 张（号-名字｜图上文字｜适用情绪）。要发就单独一行写 [MEME:号-名字]，照抄每行最前头那一截：`), note: BOOK_NOTE.memes, err: false };
   const hay = (e) => `${e.name} ${e.text} ${e.tone}`.toLowerCase();
   let hit = all.filter((e) => terms.every((t) => hay(e).includes(t)));
   let loose = false;
@@ -69,7 +69,7 @@ export function lookBook(books, input = {}) {
   }
   if (!hit.length) return { out: `表情包库里没找到写着“${terms.join(" ")}”的。换个词，或者不写 query 翻整本（一共 ${all.length} 张）。`, note: BOOK_NOTE.memes, err: false };
   return {
-    out: fit(hit.map(memeLine), `${loose ? "几个词都有的没找到，有其中一个的" : "找到"} ${hit.length} 张（名字｜图上文字｜适用情绪）。要发就单独一行写 [MEME:名字]：`),
+    out: fit(hit.map(memeLine), `${loose ? "几个词都有的没找到，有其中一个的" : "找到"} ${hit.length} 张（号-名字｜图上文字｜适用情绪）。要发就单独一行写 [MEME:号-名字]，照抄每行最前头那一截：`),
     note: BOOK_NOTE.memes,
     err: false,
   };

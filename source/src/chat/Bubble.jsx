@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, Fragment } from "react";
 import { DOC_FMT } from "../docs.js";
 import { richBlocks, richLinks } from "../rich.js";
 import { fmtChars } from "../util.js";
-import { memeSrc } from "../memes.js";
+import { memeSrc, resolveMeme } from "../memes.js";
 import { T, flat, BUBBLE_GLASS, fill, HAIRLINE } from "../ui/style.js";
 import { Icon } from "../ui/Icon.jsx";
 import { Avatar } from "../ui/Avatar.jsx";
@@ -58,24 +58,30 @@ function renderRich(text) {
   );
 }
 
-function MemeImg({ file, width = 140 }) {
-  const [bad, setBad] = useState(false);
-  if (bad) {
+// 表情包。file 多半是那一张的编号；他发的、落地时没认出来的，存着的是他写的那几个字（一个旧名字、抄岔了的号……）：
+// 画的时候照眼下的库再认一回（resolveMeme，见 ../memes.js、../memeBook.js 的 findMeme），认出来了就照样画那一张。
+// 两种画不出来的分开说：库里没有这一张（他写的认不出），和认得是哪一张、图一时取不到
+function MemeImg({ file, her, width = 140 }) {
+  const real = resolveMeme(file);
+  const [bad, setBad] = useState(""); // 哪一张的图没取到（认成了别的一张以后重新试）
+  if (!real || bad === real) {
     return (
       <div
-        className="text-[12px]"
+        className={"kfs-meme-missing text-[12px]"}
+        data-why={real || her ? "pic" : "name"}
         style={{ ...flat(0.45), borderRadius: 14, padding: "8px 12px", color: T.inkSoft }}
       >
-        表情包 {file} 暂时显示不了
+        {real || her ? "表情包暂时显示不了" : `他想发表情包「${file}」，库里没有这一张`}
       </div>
     );
   }
   return (
     <img
-      src={memeSrc(file)}
+      key={real}
+      src={memeSrc(real)}
       alt=""
       draggable={false}
-      onError={() => setBad(true)}
+      onError={() => setBad(real)}
       style={{
         WebkitTouchCallout: "none",
         width,
@@ -435,7 +441,7 @@ export function BubbleRow({ row, avatars, animate, imgs = {}, docs = {}, voices 
         }}
       >
         {it.type === "meme" ? (
-          <MemeImg file={it.file} />
+          <MemeImg file={it.file} her={her} />
         ) : it.type === "photo" ? (
           <PhotoImg data={imgs[it.imgId]} onOpen={onOpenPhoto} />
         ) : it.type === "page" ? (

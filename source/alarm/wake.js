@@ -22,7 +22,7 @@ import { loadHisBook, settleHisAvatar, hisAvatarOk } from "../src/hisBook.js";
 import { DIARY_TOOLS, DIARY_NAMES, DIARY_KEY, isDiaryCall, runDiaryCalls, toolCallsOf } from "../src/diaryTools.js";
 import { tyReader } from "../src/tongye/host.js";
 import { MEME_DATA, RAW_BASE, newMemesFrom, parseReadme } from "../src/memes.js";
-import { MEME_BOOK_KEY, memePicKey, isOwnMeme, readMemeBook, withExtras, lookupMeme, settleMemes } from "../src/memeBook.js";
+import { MEME_BOOK_KEY, MEME_NO_KEY, memePicKey, isOwnMeme, readMemeBook, readMemeNos, viewOf, findMeme, lookupMeme, settleMemes } from "../src/memeBook.js";
 import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "../src/bookTools.js";
 import { DIBAO_TOOLS, DIBAO_NAMES, isDibaoCall, runDibaoCalls, cutDibao, dibaoIo, unreadDibao } from "../src/dibaoTools.js";
 import { dayOf as dibaoDay, picKey as dibaoPicKey } from "../src/dibao.js";
@@ -153,7 +153,7 @@ export async function gather(store, extras = []) {
   // 他的头像册（见 src/hisBook.js）：名帖里【你的头像】那一段照它拼，他醒着换头像也只认里头有描述的那几张（同手机那头）
   const hisBook = await loadHisBook((k) => store.get(k));
   // 表情包库（见 src/memeBook.js）：她在开封府里添的、删的、排的都在存档里；没存过就是烤进来的那一批。仓库 README 里新认的照旧接在后面（同手机那头）
-  const memeBook = memeBookOf(await store.get(MEME_BOOK_KEY), extras);
+  const memeBook = memeBookOf(await store.get(MEME_BOOK_KEY), extras, await store.get(MEME_NO_KEY));
   const memindex = parse(await store.get("kfs2:memindex"), []) || [];
   const memDocs = [];
   for (const f of memindex) {
@@ -206,7 +206,9 @@ async function attachmentsOf(store, msgs) {
 
 const mcpsOf = (st) => (st.mcps || []).filter((m) => m && m.enabled && m.url);
 const BAKED_MEMES = MEME_DATA.map((m) => ({ file: m.file, name: m.name, text: m.text, tone: m.tone }));
-export const memeBookOf = (raw, extras = []) => withExtras(readMemeBook(raw, BAKED_MEMES), extras);
+// 每一张挂着它的号（他发表情包照号认，见 src/memeBook.js 文件头“号”那一段）：号存在另一份里，这头只读不写——
+// 还没有号的照先后现给，跟手机那头算出来的一样，存是手机那头的事
+export const memeBookOf = (raw, extras = [], nos = null) => viewOf(readMemeBook(raw, BAKED_MEMES), extras, readMemeNos(nos)).book;
 // 这一回的表情包库（gather 取好的；手上没有的照没存过的算）
 const bookOf = (ctx) => ctx.memeBook || memeBookOf(null, ctx.extras || []);
 const lookupOf = (ctx) => (file) => lookupMeme(bookOf(ctx), file);
@@ -342,7 +344,7 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
   // final：这是最后一步，【醒来】后面附上提醒（附在缓存记号后面，前面那些照样读缓存）
   // thought：这一回醒着前面几步里已经写过心里话（thoughtNote，醒在屋里那一回才有；同样附在缓存记号后面）
   const bodyFor = (list, at, final = false, thought = false) => {
-    const { messages, tail } = buildMessages(list, ctx.avatars, memeLookup, imgLookup, thumbLookup, docLookup, { recaps, tier, drawLookup, picLookup: hisPic, dibaoPic });
+    const { messages, tail } = buildMessages(list, ctx.avatars, memeLookup, imgLookup, thumbLookup, docLookup, { recaps, tier, drawLookup, picLookup: hisPic, dibaoPic, memeFind: (t) => findMeme(memeBook, t) });
     const body = {
       model,
       max_tokens: maxTokens,
@@ -418,7 +420,7 @@ async function askCore({ store, cloud, ctx, log, msgs, recaps, section, game = n
       const lastDoc = parsed.items.filter((it) => it.type === "doc").pop();
       if (lastDoc && parsed.items[parsed.items.length - 1] === lastDoc) lastDoc.cut = true;
     }
-    const settled = settleHisAvatar(settleMemes(parsed.items, memeBook), hisBook, avatarNow); // 表情包他是照名字写的，认成库里那一张（同手机那头）
+    const settled = settleHisAvatar(settleMemes(parsed.items, memeBook), hisBook, avatarNow); // 表情包他是照“号-名字”写的，认成库里那一张（同手机那头）
     const him = {
       id: newId(),
       role: "him",

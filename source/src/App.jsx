@@ -31,8 +31,8 @@ import { newId, fmtChars, safeParse } from "./util.js";
 import { useBackup } from "./app/useBackup.js";
 import { useMemoryLib } from "./app/useMemoryLib.js";
 import { useAvatarBook } from "./app/useAvatarBook.js";
-import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, memePic, setMemePic, newMemesFrom, parseReadme } from "./memes.js";
-import { MEME_BOOK_KEY, memePicKey, PIC_SIDE, isOwnMeme, readMemeBook, packMemeBook, withExtras, usable, lookupMeme, settleMemes, addMeme, describeMeme, freeName, nameTaken, dropMemes, frontMemes, parseMemeDesc, MEME_DESC_RULE, memeDescRedo, memeDescDup, MEME_DESC_LEAD } from "./memeBook.js";
+import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, memePic, setMemePic, setMemeFinder, newMemesFrom, parseReadme } from "./memes.js";
+import { MEME_BOOK_KEY, MEME_NO_KEY, memePicKey, PIC_SIDE, isOwnMeme, readMemeBook, packMemeBook, readMemeNos, packMemeNos, viewOf, findMeme, usable, lookupMeme, settleMemes, addMeme, describeMeme, freeName, nameTaken, dropMemes, frontMemes, parseMemeDesc, MEME_DESC_RULE, memeDescRedo, memeDescDup, MEME_DESC_LEAD } from "./memeBook.js";
 import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "./bookTools.js";
 import { DIBAO_TOOLS, DIBAO_NAMES, isDibaoCall, runDibaoCalls, cutDibao, dibaoIo, unreadDibao } from "./dibaoTools.js";
 import { MemeBook } from "./panels/MemeBook.jsx";
@@ -633,11 +633,28 @@ export default function App({ account = {} }) {
 
   // 眼下的表情包库：存着的那一份，加上仓库 README 里新认的。memeViewRef 不靠“这一遍画面”里的那份：
   // 开机时挂上的活（看信箱、守着上一回）拿的是最早那遍画面，那时库还没读回来
+  // 每一张挂着它的号（他发表情包照号认，见 memeBook.js 文件头“号”那一段）：号另存一份，memeNosRef 是眼下那一份
   const extraMemesRef = useRef([]);
   extraMemesRef.current = extraMemes;
-  const memeView = useMemo(() => withExtras(memeSaved, extraMemes), [memeSaved, extraMemes]);
+  const memeNosRef = useRef({});
+  const [memeNosAt, setMemeNosAt] = useState(0);
+  const memeView = useMemo(() => viewOf(memeSaved, extraMemes, memeNosRef.current).book, [memeSaved, extraMemes, memeNosAt]);
   const memeViewRef = useRef(memeView);
-  memeViewRef.current = withExtras(memeSavedRef.current, extraMemesRef.current);
+  memeViewRef.current = viewOf(memeSavedRef.current, extraMemesRef.current, memeNosRef.current).book;
+  // 对一遍号：整本里还没有号的（头一回、别的设备新添的、仓库里新认的、她刚添的）给上、存下；memeViewRef 跟着换成对好的
+  const pinMemeNos = () => {
+    const r = viewOf(memeSavedRef.current, extraMemesRef.current, memeNosRef.current);
+    memeViewRef.current = r.book;
+    if (!r.changed) return;
+    memeNosRef.current = r.nos;
+    setMemeNosAt((n) => n + 1);
+    store.set(MEME_NO_KEY, packMemeNos(r.nos)).then((ok) => {
+      if (!ok) markStorageFail();
+    });
+  };
+  // 照他写的那几个字认一张（号、名字、编号都认）：画的时候、寄给他的时候，还没认出来的再认一回
+  const memeFind = (token) => findMeme(memeViewRef.current, token);
+  setMemeFinder(memeFind);
   // 面板上摆的：有名字的；她添的还得图已经在这台设备上
   const allMemes = useMemo(() => usable(memeView).filter((m) => !m.pic || memePic(m.file)), [memeView, memePicsAt]);
   // 照编号认一张（库里的、删掉的都认：旧聊天里发过的照样叫得出名字）
@@ -775,7 +792,7 @@ export default function App({ account = {} }) {
           if (txt) {
             const fresh = newMemesFrom(parseReadme(txt));
             extraMemesRef.current = fresh;
-            memeViewRef.current = withExtras(memeSavedRef.current, fresh);
+            pinMemeNos();
             setExtraMemes(fresh);
           }
         })
@@ -854,7 +871,7 @@ export default function App({ account = {} }) {
       }
       if (has(BOOK_KEY)) await loadBook();
       if (has(HIS_BOOK_KEY)) await loadHis();
-      if (has(MEME_BOOK_KEY)) await loadMemeBook();
+      if (has(MEME_BOOK_KEY) || has(MEME_NO_KEY)) await loadMemeBook();
       if (has("kfs2:name:")) await loadNames();
       if (has(RECAP_KEY)) showRecaps(chatIdRef.current);
       // 藏音匣：别的设备存了、移出了
@@ -2394,7 +2411,7 @@ export default function App({ account = {} }) {
     };
     // 他翻邸报读第 1 回附的配图（见 dibaoTools.js）
     const dibaoPic = (id) => store.peek(dibaoPicKey(id)) || null;
-    const { messages: apiMessages, tail } = buildMessages(msgs, avatarsRef.current, memeLookup, imgLookup, thumbLookup, docLookup, { recaps: recapList, tier: recallTier(staticText), drawLookup, picLookup: hisPic, dibaoPic });
+    const { messages: apiMessages, tail } = buildMessages(msgs, avatarsRef.current, memeLookup, imgLookup, thumbLookup, docLookup, { recaps: recapList, tier: recallTier(staticText), drawLookup, picLookup: hisPic, dibaoPic, memeFind });
 
     // 依次尝试：带缓存 → 不带缓存 → 不带MCP，哪种通了用哪种
     const withMcp = mcps.length > 0;
@@ -5164,8 +5181,10 @@ export default function App({ account = {} }) {
   };
   const loadMemeBook = async () => {
     const book = readMemeBook(await store.get(MEME_BOOK_KEY), BAKED_MEMES);
+    memeNosRef.current = readMemeNos(await store.get(MEME_NO_KEY));
     memeSavedRef.current = book;
-    memeViewRef.current = withExtras(book, extraMemesRef.current);
+    pinMemeNos();
+    setMemeNosAt((n) => n + 1);
     setMemeSaved(book);
     loadMemePics(book);
   };
@@ -5173,7 +5192,7 @@ export default function App({ account = {} }) {
   const saveMemeBook = (next) => {
     const book = { list: next.list, gone: next.gone, saved: true };
     memeSavedRef.current = book;
-    memeViewRef.current = withExtras(book, extraMemesRef.current);
+    pinMemeNos(); // 新添的那一张在这儿得它的号
     setMemeSaved(book);
     store.set(MEME_BOOK_KEY, packMemeBook(book)).then((ok) => {
       if (!ok) markStorageFail();
@@ -6090,7 +6109,7 @@ export default function App({ account = {} }) {
       }),
     // 这些变了这一列才真会长得不一样：话本身（rows）、主题、分隔行上的钟点（now，半分钟走一格）、头像、
     // 翻版本那一行的忙闲（loading）、心里话开合、图、文书、语音、听没听过、正放着哪条、画
-    [rows, theme, now, avatars, loading, openThinking, imgs, docs, voices, heard, playing, draws]
+    [rows, theme, now, avatars, loading, openThinking, imgs, docs, voices, heard, playing, draws, memeView]
   );
   // 眼下浮着的那张选项卡（见上面 askView）：那一条还在、那一样还是没答的卡，才摆。狐宇宙、打着电话的时候不摆
   const askMsg = askView && !call && !isFoxChat(chatId) ? messages.find((m) => m.id === askView.msgId) : null;

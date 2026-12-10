@@ -76,7 +76,15 @@ function Detail({ e, busy, err, onEdit, onDescribe }) {
           </div>
         ) : has ? (
           <>
-            <div style={tag}>名字</div>
+            {/* 名字后头小字写着这一张的号：他发表情包照号认（见 ../memeBook.js 文件头“号”那一段），名字随便改 */}
+            <div style={tag}>
+              名字
+              {e.no ? (
+                <span className="kfs-memebook-no" style={{ marginLeft: 8 }}>
+                  {e.no} 号
+                </span>
+              ) : null}
+            </div>
             <div className="kfs-memebook-name" style={words}>
               {e.name}
             </div>

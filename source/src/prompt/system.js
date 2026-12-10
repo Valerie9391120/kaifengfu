@@ -86,7 +86,7 @@ export function buildSystem({ now, memeList, hisAvatarName, memDocs = [], mcpNam
   const a = nextAnniv(now);
   const annivLine = a.days === 0 ? `今天是你们的${a.name}纪念日。` : `离你们的${a.name}纪念日还有${a.days}天。`;
   const myFace = hisAvatarName || "默认的“炅”字";
-  // 表情包库：名帖里只列名字，图上文字、适用情绪他要用的时候自己翻（book_look，见 ../bookTools.js；她 11 月 29 日定的“折中”）。
+  // 表情包库：名帖里只列号和名字（一项写成“号-名字”，12 月 10 日起；原来只列名字），图上文字、适用情绪他要用的时候自己翻（book_look，见 ../bookTools.js；她 11 月 29 日定的“折中”）。
   // 原来是一张一行全抄在这儿（文件名｜名字｜图上文字｜适用情绪），他照文件名发
   const memeIndex = memeSection(memeList);
   const docs = memDocs.slice().sort((x, y) => (y.name.includes("名帖") ? 1 : 0) - (x.name.includes("名帖") ? 1 : 0));

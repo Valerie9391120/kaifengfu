@@ -41,13 +41,21 @@ export function dataUrlBlock(dataUrl) {
   return { type: "image", source: { type: "base64", media_type: m[1], data: m[2] } };
 }
 
-// 他自己说过的话里的 [MEME:编号]：库里叫得出名字的写成 [MEME:名字]，叫不出的原样
-function memeMarks(text, memeLookup) {
+// 他自己说过的话里的 [MEME:……]：写成眼下库里的 [MEME:号-名字]（同他眼前那张单子上的写法），认不出的原样。
+// 他当时写的是什么不作数（照名字写的，那张后来可能改了名；号也可能抄错过）：是哪一张，照这一条存下的那几样（items）里
+// 第几个表情包的编号认——落地的时候认好的；对不上数的（被掐断过的、他写岔了的）才照他写的那几个字现认。
+// memeFind：照他写的字认一张（memeBook.js 的 findMeme）；没给就只照编号认
+function memeMarks(text, memeLookup, items, memeFind) {
   if (text.indexOf("[MEME") < 0) return text;
+  const sent = (items || []).filter((it) => it && it.type === "meme");
+  const marks = text.match(/\[MEME[:：]\s*([^\]\s]{1,200})\s*\]/g) || [];
+  const paired = marks.length === sent.length;
+  let k = 0;
   return text.replace(/\[MEME[:：]\s*([^\]\s]{1,200})\s*\]/g, (all, token) => {
-    const e = memeLookup(token);
+    const it = paired ? sent[k++] : null;
+    const e = (it && memeLookup(it.file)) || memeLookup(token) || (memeFind ? memeFind(token) : null);
     const name = e && e.name ? String(e.name).replace(/\s+/g, "") : "";
-    return name ? `[MEME:${name}]` : all;
+    return name ? `[MEME:${e.no ? e.no + "-" : ""}${name}]` : all;
   });
 }
 
@@ -276,8 +284,8 @@ export function buildMessages(msgs, avatars, memeLookup, imgLookup = () => null,
     // 翻邸报读第 1 回附的配图（见 ../dibaoTools.js）：同他画的画，最近那几十条里的才带图，再早的说一句没带上
     const picOf = (c) => (ctx.dibaoPic && at >= rowFloor(msgs.length) ? dataUrlBlock(ctx.dibaoPic(c.pic)) : null);
     const steps = m.calls && m.calls.length ? apiBlocks(m, picOf) : null;
-    // 他发过的表情包写成 [MEME:名字]（他眼前的单子只有名字；原来那批记的是文件名，她添的记的是编号，见 ../memeBook.js）
-    const said = m.raw && m.raw.trim() ? memeMarks(m.raw.trim(), memeLookup) : "";
+    // 他发过的表情包写成 [MEME:号-名字]（同他眼前那张单子上的写法；是哪一张照这一条存下的编号认，见上面 memeMarks、../memeBook.js）
+    const said = m.raw && m.raw.trim() ? memeMarks(m.raw.trim(), memeLookup, m.items, ctx.memeFind) : "";
     const content = said || !steps ? [{ type: "text", text: said || "……" }] : [];
     if (steps) content.push(...steps.uses);
     arr.push({ role: "assistant", content });

@@ -1,7 +1,8 @@
 # 表情包库（她 11 月 29 日要的，见开发说明“表情包库搬进开封府”那节、src/memeBook.js、src/panels/MemeBook.jsx）：
 # 表情包面板头一格是加号，点了进管理页；她传图，名字、图上文字、适用情绪他看着图写（一张一回）；
 # 点一格展开看那三样、编辑、重写；“整理”里打勾、移到最前、删除；新添的排最前；删掉的旧聊天里照样显示。
-# 他那头：名帖里只列名字，照名字发（[MEME:名字]），细的用 book_look 翻；头像册不抄在名帖里，想换了翻。
+# 他那头：名帖里只列号和名字，照“号-名字”发（[MEME:号-名字]，12 月 10 日起；号做主、名字只当核对，只写名字的旧写法照旧认），细的用 book_look 翻；头像册不抄在名帖里，想换了翻。
+# 她给一张改了名、他还照旧名字写：照号写的认得；只写旧名字的认不出，说一声库里没有，她改回去那一条自己就好了。
 # 账号、图、话都是编的。先在 source/ 里 npm run build:test，起好两个服务（见开发说明），再：python3 tests/e2e_memebook.py
 import json, os, time
 from playwright.sync_api import sync_playwright
@@ -65,6 +66,9 @@ def add(page, paths):
 def settle(page, timeout=30000):
     return wait_js(page, "!document.querySelector('.kfs-memebook-tile[data-state=\"busy\"]')", timeout)
 def saved(page): return json.loads(page.evaluate(KV, "kfs2:memes") or "null")
+# 每一张的号（另存的一条）：{ 编号: 号 }
+def nos(page): return (json.loads(page.evaluate(KV, "kfs2:memeno") or "null") or {}).get("map", {})
+MISSING = "他想发表情包「%s」，库里没有这一张"
 def is_desc(c): return any((x.get("text") or "").startswith("【给表情包起名字、写描述】") for x in c["body"].get("system", []) if isinstance(x, dict))
 def desc_calls(): return [c for c in calls() if is_desc(c)]
 def chats(): return [c for c in calls() if not is_desc(c) and not c["body"].get("ping")]
@@ -86,10 +90,12 @@ with sync_playwright() as p:
     first_time(pa)
     chat(pa, "在吗")
 
-    # ---- 没动过：名帖只列名字；面板头一格是加号 ----
+    # ---- 没动过：名帖只列号和名字；面板头一格是加号 ----
     st0 = static_of(chats()[-1]); tail0 = tail_of(st0)
-    ok(tail0.startswith("表情包库（这里只列名字。") and tail0.split("\n")[1] == "、".join(m["name"] for m in BAKED) and BAKED[0]["file"] not in st0 and "表情包索引（文件名" not in st0 and "[MEME:名字]" in st0,
-       f"名帖最后是表情包库那一段：抬头，下面一行 {N0} 个名字；一个文件名都没有，【回复格式】里教的是照名字发")
+    ok(tail0.startswith("表情包库（这里只列号和名字，一项写成“号-名字”。") and tail0.split("\n")[1] == "、".join(f"{i + 1}-{m['name']}" for i, m in enumerate(BAKED)) and BAKED[0]["file"] not in st0 and "表情包索引（文件名" not in st0 and "[MEME:号-名字]" in st0,
+       f"名帖最后是表情包库那一段：抬头，下面一行 {N0} 项“号-名字”（原来那批照先后是 1 到 {N0} 号）；一个文件名都没有，【回复格式】里教的是照“号-名字”发")
+    n0 = nos(pa)
+    ok(len(n0) == N0 and n0.get(BAKED[0]["file"]) == 1 and n0.get(BAKED[-1]["file"]) == N0 and saved(pa) is None, f"头一回开机就把号对好、另存了一条；表情包库那一份没动（{len(n0)}）")
     names_ = [t["name"] for t in chats()[-1]["body"]["tools"]]
     ok("book_look" in names_ and names_[-3:] == ["book_look", "dibao_read", "dibao_keep"], f"平常聊天带着翻库那一样（排在翻邸报那两样前面，12 月 1 日起邸报那两样排最后）（{names_[-3:]}）")
     smile(pa)
@@ -180,7 +186,10 @@ with sync_playwright() as p:
     hb = blocks(her)
     ok(hb[0]["type"] == "image" and hb[0]["source"]["data"] == pic0.split(",", 1)[1] and hb[1]["text"] == "[她发了一张表情包：我的小猪，图上写着“重写的字”]",
        f"她发新添的那一张：寄给他的是那张图，加一句“名字，图上写着什么”（{hb[1].get('text')}）")
-    ok(tail_of(static_of(chats()[-1])).split("\n")[1].startswith("我的小猪、" + caps[1] + "、" + BAKED[0]["name"]) and f0 not in json.dumps(last, ensure_ascii=False), "名帖里的名字跟着添上了，排在最前；编号不寄给他")
+    nn = nos(pa)
+    ok(len(nn) == N0 + 2 and sorted([nn[f0], nn[f1]]) == [N0 + 1, N0 + 2] and all(nn[m["file"]] == i + 1 for i, m in enumerate(BAKED)), f"她添的两张接着往后给号（{nn[f0]}、{nn[f1]}），原来那批的号不动")
+    ok(tail_of(static_of(chats()[-1])).split("\n")[1].startswith(f"{nn[f0]}-我的小猪、{nn[f1]}-{caps[1]}、1-{BAKED[0]['name']}") and f0 not in json.dumps(last, ensure_ascii=False) and '"no"' not in pa.evaluate(KV, "kfs2:memes"),
+       "名帖里跟着添上了（号-名字），排在最前；编号不寄给他；号不写进表情包库那一份里")
     bb = bubbles(pa)
     ok(len(bb) == 1 and bb[0]["who"] == "her" and bb[0]["src"].startswith("data:image/jpeg") and bb[0]["ok"], "对话里那一张显示得出来")
     pa.mouse.click(200, 300); pa.wait_for_timeout(400)
@@ -192,18 +201,57 @@ with sync_playwright() as p:
     his = [b for b in bb if b["who"] == "him"]
     cid, msgs = chat_of(pa)
     items = [it["file"] for it in msgs[-1]["items"] if it["type"] == "meme"]
-    ok(items == [f0, BAKED[1]["file"], BAKED[2]["file"], "没有这一张"] and len(his) == 3 and his[0]["src"] == bb[0]["src"] and all(h["ok"] for h in his) and pa.get_by_text("表情包 没有这一张 暂时显示不了").count() == 1,
-       f"他照名字发：认成库里那一张；原来那批写文件名、写名字都认；库里没有的照旧说显示不了（{items}）")
+    ok(items == [f0, BAKED[1]["file"], BAKED[2]["file"], "没有这一张"] and len(his) == 3 and his[0]["src"] == bb[0]["src"] and all(h["ok"] for h in his) and pa.get_by_text(MISSING % "没有这一张").count() == 1,
+       f"旧写法照旧认：只写名字的认成库里那一张；原来那批写文件名、写名字都认；库里没有的说一声库里没有这一张（{items}）")
+    # ---- 照“号-名字”发：号做主，名字只当核对 ----
+    say(pa, f"原样回：一[MEME:{nn[f0]}-我的小猪]二[MEME:{nn[f0]}-早就不叫这个了]三[MEME:999-{BAKED[2]['name']}]四[MEME:{nn[f0]}-{BAKED[1]['name']}]五[MEME:2]六[MEME:999-没这张]")
+    wait_js(pa, "document.querySelectorAll('[data-kfs-bubble=\"him\"] img').length >= 8", 20000); pa.wait_for_timeout(1500)
+    cid, msgs = chat_of(pa)
+    items = [it["file"] for it in msgs[-1]["items"] if it["type"] == "meme"]
+    ok(items == [f0, f0, BAKED[2]["file"], BAKED[1]["file"], BAKED[1]["file"], "999-没这张"] and pa.get_by_text(MISSING % "999-没这张").count() == 1 and all(b["ok"] for b in bubbles(pa)),
+       f"照“号-名字”发：号对就是那一张（后头名字写岔了也认）；号后头的名字是别的一张的，照名字认；号没有的照名字认；只写号也认；都对不上的说库里没有（{items}）")
     chat(pa, "嗯")
     sent = json.dumps([m for m in chats()[-1]["body"]["messages"] if m["role"] == "assistant"], ensure_ascii=False)
-    ok("[MEME:我的小猪]" in sent and f"[MEME:{BAKED[1]['name']}]" in sent and BAKED[1]["file"] not in sent and "[MEME:没有这一张]" in sent, "他发过的表情包，下一轮寄回去写的是名字，不是文件名")
+    ok(sent.count(f"[MEME:{nn[f0]}-我的小猪]") == 3 and sent.count(f"[MEME:2-{BAKED[1]['name']}]") == 3 and sent.count(f"[MEME:3-{BAKED[2]['name']}]") == 2 and BAKED[1]["file"] not in sent and "[MEME:没有这一张]" in sent and "[MEME:999-没这张]" in sent and "早就不叫这个了" not in sent,
+       "他发过的表情包，下一轮寄回去写的都是眼下的“号-名字”（他当时写的是文件名、旧名字、抄岔了的号都一样）；认不出的原样")
+
+    # ---- 她给一张改了名，他还照旧名字写（12 月 10 日她碰上的那一回）----
+    open_book(pa)
+    tile(pa, 0).tap(); pa.wait_for_timeout(350)
+    ok(pa.locator(".kfs-memebook-no").text_content().strip() == f"{nn[f0]} 号", "管理页里那一张的名字后头写着它的号")
+    shot(pa, "04a-no.png")
+    pa.locator(".kfs-memebook-edit").tap(); pa.wait_for_timeout(250)
+    pa.locator("input.kfs-memebook-name").fill("改了名的小猪"); pa.locator(".kfs-memebook-done").tap(); pa.wait_for_timeout(350)
+    close_book(pa); pa.mouse.click(200, 300); pa.wait_for_timeout(400)
+    ok(nos(pa)[f0] == nn[f0] and saved(pa)["list"][0]["name"] == "改了名的小猪", "改了名：号不变")
+    imgs_before = len([b for b in bubbles(pa) if b["who"] == "him"])
+    say(pa, f"原样回：旧名[MEME:我的小猪]带号[MEME:{nn[f0]}-我的小猪]")
+    pa.get_by_text(MISSING % "我的小猪").wait_for(timeout=20000); pa.wait_for_timeout(1500)
+    shot(pa, "05a-renamed.png")
+    cid, msgs = chat_of(pa)
+    items = [it["file"] for it in msgs[-1]["items"] if it["type"] == "meme"]
+    ok(items == ["我的小猪", f0] and len([b for b in bubbles(pa) if b["who"] == "him"]) == imgs_before + 1, f"改名以后他还照旧名字写：带着号的那一个认得出（号做主）；只写旧名字的认不出，说一声库里没有（{items}）")
+    chat(pa, "哦")
+    sent = json.dumps([m for m in chats()[-1]["body"]["messages"] if m["role"] == "assistant"], ensure_ascii=False)
+    ok(f"[MEME:{nn[f0]}-改了名的小猪]" in sent and f"[MEME:{nn[f0]}-我的小猪]" not in sent and "[MEME:我的小猪]" in sent, "寄回去的旧话里那一张换成了新名字（他不会再从自己的旧话里学到旧名字）；认不出的那一个原样")
+    open_book(pa)
+    tile(pa, 0).tap(); pa.wait_for_timeout(350)
+    pa.locator(".kfs-memebook-edit").tap(); pa.wait_for_timeout(250)
+    pa.locator("input.kfs-memebook-name").fill("我的小猪"); pa.locator(".kfs-memebook-done").tap(); pa.wait_for_timeout(350)
+    close_book(pa); pa.mouse.click(200, 300); pa.wait_for_timeout(600)
+    cid, msgs2 = chat_of(pa)
+    ok(pa.get_by_text(MISSING % "我的小猪").count() == 0 and len([b for b in bubbles(pa) if b["who"] == "him"]) == imgs_before + 2 and all(b["ok"] for b in bubbles(pa)) and [it["file"] for m in msgs2 if m["id"] == msgs[-1]["id"] for it in m["items"] if it["type"] == "meme"] == ["我的小猪", f0],
+       "她把名字改回去：认不出的那一条自己好了（画的时候照眼下的库再认一回，不用重开；存着的那一条没动）")
+    chat(pa, "好了")
+    sent = json.dumps([m for m in chats()[-1]["body"]["messages"] if m["role"] == "assistant"], ensure_ascii=False)
+    ok("[MEME:我的小猪]" not in sent and f"[MEME:{nn[f0]}-改了名的小猪]" not in sent and sent.count(f"[MEME:{nn[f0]}-我的小猪]") == 5, "寄回去的旧话里也都认回来了，写的是眼下的号和名字")
 
     # ---- 他翻库 ----
     say(pa, "翻表情包 重写")
     pa.get_by_text("（测试翻库）").last.wait_for(timeout=20000); pa.wait_for_timeout(1500)
     cid, msgs = chat_of(pa)
     step = [m for m in msgs if m.get("stop") == "tool_use"][-1]; c = step["calls"][0]
-    ok(c["name"] == "book_look" and c["input"] == {"book": "memes", "query": "重写"} and c["note"] == "翻了表情包库" and not c.get("err") and "我的小猪｜图上文字：重写的字｜适用情绪：" in c["out"] and f0 not in c["out"],
+    ok(c["name"] == "book_look" and c["input"] == {"book": "memes", "query": "重写"} and c["note"] == "翻了表情包库" and not c.get("err") and f"{nn[f0]}-我的小猪｜图上文字：重写的字｜适用情绪：" in c["out"] and "照抄每行最前头那一截" in c["out"] and f0 not in c["out"],
        f"他翻表情包库（带着词）：翻回来一张一行（名字｜图上文字｜适用情绪），聊天里记一行“翻了表情包库”")
     ok(pa.get_by_text("翻了表情包库").count() >= 1 and [it["file"] for it in msgs[-1]["items"] if it["type"] == "meme"] != [] , "翻完照翻到的名字发了一张")
     say(pa, "翻头像册")
@@ -252,9 +300,11 @@ with sync_playwright() as p:
     lastb = chats()[-1]["body"]
     names_now = tail_of(static_of(chats()[-1])).split("\n")[1].split("、")
     ok("我的小猪" not in names_now and BAKED[1]["name"] not in names_now and "[她发了一张表情包：我的小猪，图上写着“重写的字”]" in json.dumps(lastb, ensure_ascii=False), "他的单子里没有删掉的了；旧话里那一句照样叫得出名字")
-    say(pa, "原样回：再发[MEME:我的小猪]")
-    pa.get_by_text("表情包 我的小猪 暂时显示不了").wait_for(timeout=20000)
-    ok(True, "删掉以后他再照名字写：不认")
+    say(pa, f"原样回：再发[MEME:我的小猪]和[MEME:{nn[f0]}]")
+    pa.get_by_text(MISSING % str(nn[f0])).wait_for(timeout=20000); pa.wait_for_timeout(800)
+    # “我的小猪”那一句有两处：这一回新写的，加上前头改名那一回只写了旧名字、后来认回来的那一条（那张删了，它又认不出了）
+    seen = (pa.get_by_text(MISSING % "我的小猪").count(), pa.get_by_text(MISSING % str(nn[f0])).count(), nos(pa).get(f0), [t for t in pa.evaluate("[...document.querySelectorAll('.kfs-meme-missing')].map((e) => e.textContent)")])
+    ok(seen[0] == 2 and seen[1] == 1 and seen[2] == nn[f0], f"删掉以后他再照名字、照号写：都不认；那个号留着不给别的用（{seen}）")
     pa.wait_for_timeout(1200)
 
     # ---- 没写成、不照格式、名字重了 ----
