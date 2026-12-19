@@ -29,6 +29,7 @@ import { disablePush, resyncPush, watchNotices, probeReply, knockList, clearRepl
 import { WEEK, sepLabel, timeAgo } from "./days.js";
 import { newId, fmtChars, safeParse } from "./util.js";
 import { useBackup } from "./app/useBackup.js";
+import { ChatWeigh } from "./panels/ChatWeigh.jsx";
 import { useMemoryLib } from "./app/useMemoryLib.js";
 import { useAvatarBook } from "./app/useAvatarBook.js";
 import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, memePic, setMemePic, setMemeFinder, newMemesFrom, parseReadme } from "./memes.js";
@@ -6339,6 +6340,7 @@ export default function App({ account = {} }) {
               {sync.syncing ? "正在同步…" : "现在同步"}
             </button>
           </div>
+          <ChatWeigh />
 
           <div style={{ fontSize: 12, color: T.inkSoft, marginBottom: 8 }}>备份</div>
           <p style={{ fontSize: 12, color: T.inkSoft, lineHeight: 1.6, marginBottom: 10 }}>

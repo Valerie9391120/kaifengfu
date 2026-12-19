@@ -40,6 +40,7 @@ import { unseal, CHECK_TEXT } from "../src/vault.js";
 import { FOX_CHAT, FOX_STATE, BEAT_MS, TASK_MAX_ROUNDS, wakeOn, gapOf, maxOf } from "../src/fox.js";
 import { createCloud } from "./cloud.js";
 import { createStore, writeAtomic } from "./store.js";
+import { withChatSegs } from "./segs.js";
 import { saveSecret, loadSecret, unprotect } from "./secret.js";
 import { planNext, planTasks, parseWake, splitWake, DAY_MS, OWED_MS, RETRY_MS } from "./plan.js";
 import { gather, askRoom, askTask, commitWake, fetchExtraMemes, putBlocks, toRescue, owedOf, chatInfo, tasksOf, normBundle } from "./wake.js";
@@ -47,7 +48,7 @@ import { createDoor, newToken, DOOR_PORT, DOOR_HTTPS } from "./door.js";
 
 import { runDibao, dibaoReport } from "./dibao.js";
 import { DIBAO_KEY, readIndex, dueNow } from "../src/dibao.js";
-export const VERSION = "2026-12-02";
+export const VERSION = "2026-12-19";
 // 测试的时候（tests/e2e_alarm.mjs）可以拨快：KFS_ALARM_TICK、KFS_ALARM_PULL、KFS_ALARM_MANUAL_GAP（毫秒）
 const TICK = Number(process.env.KFS_ALARM_TICK) || 60 * 1000; // 一分钟看一眼
 const PULL_EVERY = Number(process.env.KFS_ALARM_PULL) || 5 * 60 * 1000; // 五分钟从云端拉一回（她说了话、改了设置、他在手机上定了几点醒，都靠这个知道）
@@ -296,7 +297,8 @@ async function enter() {
   await cloud.login();
   const vault = await vaultOf(Uint8Array.from(Buffer.from(sec.bits, "base64")));
   if ((await vaultOk(cloud, vault)) === false) throw Object.assign(new Error("暗号对不上了（手机上换过暗号？）：重新跑一遍 setup"), { code: "secret" });
-  const store = createStore({ dir: home(), vault, cloud });
+  // 对话在底下可以是一整行，也可以是一排小段：里头照旧只认 kfs2:chat:…，这一层翻（见 segs.js）
+  const store = withChatSegs(createStore({ dir: home(), vault, cloud }));
   await store.open();
   return { cloud, store, vault, sec };
 }

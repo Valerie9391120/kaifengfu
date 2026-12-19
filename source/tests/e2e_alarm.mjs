@@ -30,6 +30,7 @@ import os from "node:os";
 import path from "node:path";
 import { deriveVault, seal, unseal, rowKeyFor, toB64 } from "../src/vault.js";
 import { forkAt } from "../src/thread.js";
+import { SEGS_FLAG, segKey, parseSegKey, joinSegs } from "../src/chatSegs.js";
 import { readPool } from "../vendor/luofu/pool.ts";
 import { napOnce, readState } from "../vendor/luofu/luofu-engine.ts";
 import { napRng, LUOFU_SECTION, LUOFU_WAKE } from "../src/luofu/parts.js";
@@ -717,8 +718,80 @@ if (child.exitCode === null && child.signalCode === null) child.kill();
   await sleep(2500);
   const c4c = (await chatOf("c4")) || [];
   ok(c4c.length === 3 && !c4c.some((m) => m.id === c4[3].id), "回去：她在手机上删了他那一句（手机那头看见过）：不放回去");
+
+  // ---------- 对话拆成小段存（见 src/chatSegs.js、alarm/segs.js）：后台还跑着 ----------
+  // 库房里这段对话眼下的小段（从假 Supabase 的底账里解开的），照段号排
+  const segRows = async (chat) => {
+    const out = [];
+    for (const r of await get("/__debug/rows")) {
+      let p = null;
+      try {
+        p = JSON.parse(await unseal(vault, r.value));
+      } catch (e) {}
+      const sk = p && !p.d && typeof p.k === "string" ? parseSegKey(p.k) : null;
+      if (sk && sk.chat === chat) out.push({ no: sk.no, text: p.v, sealed: r.value });
+    }
+    return out.sort((x, y) => x.no - y.no);
+  };
+  const segChat = async (chat) => JSON.parse(joinSegs((await segRows(chat)).map((x) => x.text)));
+  // 她手机上：开关开了；新聊的一段《周末去哪》已经是小段（昨天一段、今天一段），没有整行
+  t = await fresh();
+  const sy = [{ id: "sh0", role: "her", ts: t - 86400000 - 1000, text: "昨天说的" }, { id: "sg0", role: "him", ts: t - 86400000 - 500, raw: "嗯", items: [{ type: "text", text: "嗯" }] }];
+  const sd = [{ id: "sh1", role: "her", ts: t - 1000, text: "周末去哪" }, { id: "sg1", role: "him", ts: t - 500, raw: "海边", items: [{ type: "text", text: "海边" }] }];
+  await put({
+    [SEGS_FLAG]: "1",
+    [segKey("c5", 1)]: JSON.stringify(sy),
+    [segKey("c5", 2)]: JSON.stringify(sd),
+    "kfs2:index": JSON.stringify([entry("c5", "周末去哪", "海边")].concat(JSON.parse(await read("kfs2:index")))),
+  });
+  await sleep(1500);
+  const seg1Was = (await segRows("c5"))[0].sealed;
+  await get("/__debug/reply-queue?text=" + encodeURIComponent("[回去]\n票订好了"));
+  nPush = (await pushes()).length;
+  nAsk = await asks();
+  const b6 = alarm2(["wake"]);
+  let c5 = [];
+  for (let i = 0; i < 60; i++) {
+    await sleep(250);
+    c5 = await segChat("c5");
+    if (c5.length === 6) break;
+  }
+  await sleep(2500);
+  const rows5 = await segRows("c5");
+  ok(b6.out.includes("交给它叫") && c5.length === 6 && c5.slice(0, 4).map((m) => m.id).join() === "sh0,sg0,sh1,sg1" && c5[4].hidden && c5[4].back && texts(c5[5]) === "票订好了",
+    "小段：他回到存成小段的那段对话里找她：接着原来的话多了他这一句（最前头一行她看不见）");
+  // 段数不写死：测试正好跨着 UTC 的半夜跑的话，他那两行落在新的一天，另起一段
+  const days5 = new Set(c5.map((m) => Math.floor(m.ts / 86400000))).size;
+  ok((rows5.length === 2 || rows5.length === days5) && rows5[0].sealed === seg1Was && JSON.parse(rows5[rows5.length - 1].text).some((m) => m.id === c5[5].id) && (await read("kfs2:chat:c5")) == null,
+    "小段：闹钟只写了最后那一段（昨天那一段云上一个字没动），没有写出整行来");
+  const fox6 = await segChat("hyz");
+  ok((await read("kfs2:chat:hyz")) == null && (await segRows("hyz")).length >= 1 && fox6.some((m) => m.kind === "wake" && m.go && m.go.chat === "c5"),
+    "小段：开关开着，闹钟往狐宇宙里写的那一回把它也搬成了小段（整行撤了），屋里那一行“去《…》找你了”在");
+  ok((await asks()) - nAsk === 1 && (await pushes()).length - nPush === 1, `小段：问了他一回、敲了她一回（${(await asks()) - nAsk}、${(await pushes()).length - nPush}）`);
+  // 手机那头没看见这两行就写了最后一段（它那一份还是原来的两句）：盖掉了。后台放回去，不再敲她、不再问他
+  nPush = (await pushes()).length;
+  nAsk = await asks();
+  const lastNo5 = rows5[rows5.length - 1].no;
+  await put({ [segKey("c5", lastNo5)]: JSON.stringify(lastNo5 === 2 ? sd : []) });
+  let c5b = [];
+  for (let i = 0; i < 60; i++) {
+    await sleep(250);
+    c5b = await segChat("c5");
+    if (c5b.length === 6) break;
+  }
+  await sleep(2000);
+  ok(c5b.map((m) => m.id).join() === c5.map((m) => m.id).join() && (await pushes()).length === nPush && (await asks()) === nAsk && (await segRows("c5"))[0].sealed === seg1Was && (await read("kfs2:chat:c5")) == null,
+    "小段：手机那头没看见就把最后一段盖掉了：后台放回去（次序照旧，还是只动最后一段），不再敲她、不再问他");
+  // 她在手机上删了他那一句（手机那头看见过：她看不见的那一行还在）：不放回去
+  const rows5b = await segRows("c5");
+  const last5b = rows5b[rows5b.length - 1];
+  await put({ [segKey("c5", last5b.no)]: JSON.stringify(JSON.parse(last5b.text).filter((m) => m.id !== c5[5].id)) });
+  await sleep(2500);
+  const c5c = await segChat("c5");
+  ok(c5c.length === 5 && !c5c.some((m) => m.id === c5[5].id), "小段：她在手机上删了他那一句（手机那头看见过）：不放回去");
+
   const kept2 = fs.readFileSync(path.join(HOME2, "state.json"), "utf8") + fs.readFileSync(path.join(HOME2, "alarm.log"), "utf8");
-  ok(!/晚饭吃什么|散步|看电影|测试回去|今晚吃面|电影票|外头起风|到家了吗|回去找我/.test(kept2), "回去：这台电脑上记着的（state.json）、日志里，没有他说的字、她说的字、对话的名字");
+  ok(!/晚饭吃什么|散步|看电影|测试回去|今晚吃面|电影票|外头起风|到家了吗|回去找我|周末去哪|票订好了|昨天说的|海边/.test(kept2), "回去：这台电脑上记着的（state.json）、日志里，没有他说的字、她说的字、对话的名字");
   const un2 = alarm2(["uninstall"]);
   await sleep(500);
   ok(un2.out.includes("卸干净了") && !fs.existsSync(HOME2), "回去：卸了另装的那一份（后台那一个也停了）");
