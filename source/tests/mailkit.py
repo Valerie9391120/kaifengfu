@@ -210,8 +210,20 @@ def jobs(page):
     return json.loads(page.evaluate("localStorage.getItem('kfs-jobs')") or "[]")
 def last_chat(page):
     return page.evaluate(KV, "kfs2:lastChat")
+# 手机本地存档里的一段对话（整段的字）：存成小段的把小段照次序接起来，还是整行的就是那一行；没有这段对话回 None
+# （对话照小段存以后，kfs2:chat:<编号> 那一行多半已经没有了，见 src/chatSegs.js）
+CHAT = """(cid) => new Promise((res, rej) => { const o = indexedDB.open('kfs-local'); o.onsuccess = () => { const r = o.result.transaction('kv').objectStore('kv').getAll();
+  r.onsuccess = () => { const all = r.result.filter((x) => !x.del); const pre = 'kfs2:cseg:' + cid + ':';
+    const segs = all.filter((x) => String(x.k).startsWith(pre)).sort((a, b) => (a.k < b.k ? -1 : 1));
+    if (segs.length) { let out = []; for (const s of segs) out = out.concat(JSON.parse(s.v)); res(JSON.stringify(out)); return; }
+    const whole = all.find((x) => x.k === 'kfs2:chat:' + cid); res(whole ? whole.v : null); };
+  r.onerror = () => rej(r.error); }; o.onerror = () => rej(o.error); })"""
+def chat_text(page, cid):
+    return page.evaluate(CHAT, cid)
+def chat_gone(page, cid):
+    return page.evaluate(CHAT, cid) is None
 def chat_by(page, cid):
-    return json.loads(page.evaluate(KV, "kfs2:chat:" + cid) or "[]")
+    return json.loads(page.evaluate(CHAT, cid) or "[]")
 # 眼前（上次停的）那段对话：编号和里面的话
 def chat_of(page):
     cid = last_chat(page)

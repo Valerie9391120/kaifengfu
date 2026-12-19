@@ -485,7 +485,7 @@ with sync_playwright() as p:
     pa.get_by_role("button", name="删掉当前这段对话").click()
     pa.get_by_role("button", name="再点一次，删掉这段对话").click()
     pa.wait_for_timeout(1200)
-    ok(recaps_of(pa, "old-chat-3") is None and pa.evaluate(KV, "kfs2:chat:old-chat-3") is None and recaps_of(pa, "old-chat-1") is not None and recaps_of(pa, "old-chat-2") is not None, "删掉第三段对话：它的提要跟着删了，别的对话的不动")
+    ok(recaps_of(pa, "old-chat-3") is None and chat_gone(pa, "old-chat-3") and recaps_of(pa, "old-chat-1") is not None and recaps_of(pa, "old-chat-2") is not None, "删掉第三段对话：它的提要跟着删了，别的对话的不动")
 
     # ================= 段数多了并；照片带图；提要没追上的那一截写明；不在眼前的对话也抄 =================
     PHOTO_TURNS = (250, 251, 252, 253, 254, 255)
@@ -584,7 +584,7 @@ with sync_playwright() as p:
     pa.get_by_role("button", name="删掉当前这段对话").click()
     pa.get_by_role("button", name="再点一次，删掉这段对话").click()
     pa.wait_for_timeout(1200)
-    ok(recaps_of(pa, "old-chat-2") is None and pa.evaluate(KV, "kfs2:chat:old-chat-2") is None and "old-chat-2" not in ledger(pa) and recaps_of(pa, "old-chat-4") is not None, "删掉第二段对话：提要跟着删，账上那一笔也清了")
+    ok(recaps_of(pa, "old-chat-2") is None and chat_gone(pa, "old-chat-2") and "old-chat-2" not in ledger(pa) and recaps_of(pa, "old-chat-4") is not None, "删掉第二段对话：提要跟着删，账上那一笔也清了")
 
     ok(not errors, "页面没报错" + ("：" + " | ".join(errors[:3]) if errors else ""))
     browser.close()

@@ -30,6 +30,7 @@ import { WEEK, sepLabel, timeAgo } from "./days.js";
 import { newId, fmtChars, safeParse } from "./util.js";
 import { useBackup } from "./app/useBackup.js";
 import { ChatWeigh } from "./panels/ChatWeigh.jsx";
+import { useSegsSwitch } from "./app/useSegsSwitch.js";
 import { useMemoryLib } from "./app/useMemoryLib.js";
 import { useAvatarBook } from "./app/useAvatarBook.js";
 import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, memePic, setMemePic, setMemeFinder, newMemesFrom, parseReadme } from "./memes.js";
@@ -555,6 +556,8 @@ export default function App({ account = {} }) {
   const [logoutArmed, setLogoutArmed] = useState(false);
   // 账户面板里“备份”那一小节：那行小字、选文件框、导出导入两颗（搬出去单住了，见 app/useBackup.js）
   const { backupNote, setBackupNote, importRef, exportBackup, importBackup } = useBackup();
+  // 对话照小段存的开关：每一头都认得小段了才放（见 app/useSegsSwitch.js、chatSegs.js）
+  useSegsSwitch(booted);
   const thumbsRef = useRef({});
 
   const scrollRef = useRef(null);

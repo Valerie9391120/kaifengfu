@@ -8,6 +8,7 @@
 # 订阅推送的那两下和 e2e_push.py 一样是假的；别的都是真的。
 import json, re, time, urllib.request, urllib.parse, os
 from playwright.sync_api import sync_playwright
+from mailkit import chat_by      # 本地存档里的一段对话（存成小段的接起来、还是整行的照旧）
 from mailkit import retry_last   # 重新回答：长按（右键）他最后那个气泡，点菜单里的（气泡底下那一颗 10 月 13 日夜里拿掉了）
 
 # 重新打开开封府是新的一页（上回那段还在等他回话的除外）：从侧栏的历史对话里点开最近那一段
@@ -157,7 +158,7 @@ def jobs(page):
     return json.loads(page.evaluate("localStorage.getItem('kfs-jobs')") or "[]")
 def chat_of(page):
     cid = page.evaluate(KV, "kfs2:lastChat")
-    return cid, json.loads(page.evaluate(KV, "kfs2:chat:" + cid) or "[]")
+    return cid, chat_by(page, cid)
 
 errors = []
 with sync_playwright() as p:
@@ -306,7 +307,7 @@ with sync_playwright() as p:
     ok(wait_mock(lambda: box()["rows"] == []), "从图标进来：一进门就把信箱里的信取了")
     time.sleep(0.8)
     ok(pb.locator(".kfs-motto").is_visible() and count_text(pb, "收到：另一段对话") == 0 and count_text(pb, "收到：我关掉了哦") == 0, "从图标进来：是新的一页（上回停的那段没在等他回话）")
-    msgs2 = json.loads(pb.evaluate(KV, "kfs2:chat:" + cid) or "[]")
+    msgs2 = chat_by(pb, cid)
     ok(msgs2[-1]["role"] == "him" and msgs2[-1]["items"][0]["text"] == "收到：我关掉了哦" and msgs2[-2]["text"] == "我关掉了哦" and len(calls()) == n2 + 1,
        "从图标进来：回话放进了它那段对话、接在那一句后面；Anthropic 没有多问")
     ok(pb.evaluate(KV, "kfs2:lastChat") == other_id, "从图标进来：信放进的是别的对话，“上次停在哪段”不跟着变（下回开门还是她上次看的那段）")

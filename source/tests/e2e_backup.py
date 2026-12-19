@@ -89,9 +89,9 @@ def run():
         ids = [c["id"] for c in index3]
         ok(ids.count(new_id) == 1 and ids.count(cid) == 1 and len(ids) == len(index) + 1, f"刷新以后目录里多了备份带来的那一段，原来的一段没重（{len(index)} → {len(ids)}）")
         ok(ids[0] == new_id, "目录照最近动过的排：新带来的那段排最前")
-        got = page.evaluate(KV, "kfs2:chat:" + new_id)
+        got = chat_text(page, new_id)
         ok(got is not None and "备份里带来的话" in got, "新带来的那段对话存下了")
-        mine = page.evaluate(KV, chat_key)
+        mine = chat_text(page, cid)
         ok("备份之前说的话" in mine and "不该盖掉" not in mine, "眼下已经有的那段对话没被备份里的旧样子盖掉")
         ok(page.evaluate(KV, "kfs2:settings") == settings0, "眼下的设置没被备份里的盖掉")
         ok(last_chat(page) == cid, "眼下开着的还是原来那段（lastChat 不跟着备份走）")

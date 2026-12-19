@@ -604,7 +604,7 @@ FRESH_HOOK = """(firstBubble) => {
   IDBObjectStore.prototype.put = function (rec, ...a) {
     const r = put.call(this, rec, ...a);
     try {
-      if (window.__fresh && rec && typeof rec.k === 'string' && rec.k.startsWith('kfs2:chat:') && typeof rec.v === 'string' && rec.v.includes('照着说') && rec.v.includes('乙图'))
+      if (window.__fresh && rec && typeof rec.k === 'string' && (rec.k.startsWith('kfs2:chat:') || rec.k.startsWith('kfs2:cseg:')) && typeof rec.v === 'string' && rec.v.includes('照着说') && rec.v.includes('乙图'))
         this.transaction.addEventListener('complete', () => { window.__saved = true; });
     } catch (e) {}
     return r;

@@ -395,7 +395,7 @@ with sync_playwright() as p:
     if pa.get_by_role("menuitem", name=re.compile("再点一次")).count():
         pa.get_by_role("menuitem", name=re.compile("再点一次")).click()
     pa.wait_for_timeout(1200)
-    deleted = pa.evaluate(KV, "kfs2:chat:" + cid) is None and voice_raw(pa, src0) is None
+    deleted = chat_gone(pa, cid) and voice_raw(pa, src0) is None
     metas3, auds3 = stored(pa)
     ok(deleted and len(metas3) == 2 and len(auds3) == 2, f"删了那段对话：聊天里的语音跟着删了，藏音匣里的两条还在（{deleted}，{len(metas3)}）")
     nanya_rows(pa)

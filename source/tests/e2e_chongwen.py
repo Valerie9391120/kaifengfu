@@ -241,7 +241,7 @@ def run():
                 pa.get_by_role("menuitem", name=re.compile("再点一次")).click()
             pa.wait_for_timeout(1500)
             shut_side(pa)
-        ok(pa.evaluate(KV, "kfs2:chat:cwnew") is None and pa.evaluate(KV, "kfs2:chat:cwold") is None, "两段对话都删了")
+        ok(chat_gone(pa, "cwnew") and chat_gone(pa, "cwold"), "两段对话都删了")
         e = entry(pa, "d.n1m.0")
         ok(e and e["name"] == "还没收就删了对话.md" and pa.evaluate(KV, "kfs2:cwt:d.n1m.0") == "删对话以前先收进来的字", "删之前没收的那一份：删对话的时候先收进来了")
         open_cw(pa)

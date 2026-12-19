@@ -6,7 +6,7 @@
 // base 是同步引擎（engine.js）：get、keys 是现成的（都在内存里），set、del 记下来过一会儿推。
 // =====================================================
 
-import { CHAT_PREFIX, SEG_PREFIX, SEGS_FLAG, isChatKey, isSegKey, chatOfKey, chatKeyOf, segPrefixOf, parseSegKey, logicalKeys, segsOn, viewOf, planSave } from "./chatSegs.js";
+import { CHAT_PREFIX, SEG_PREFIX, SEGS_FLAG, isChatKey, isSegKey, chatOfKey, chatKeyOf, segPrefixOf, parseSegKey, logicalKeys, segsOn, segsBack, viewOf, planSave } from "./chatSegs.js";
 
 export function segLayer(base) {
   // 拼好的整段留着：底下哪一段都没变（同一串字），就不重拼。上头翻一段对话常常连着取好几回
@@ -22,6 +22,7 @@ export function segLayer(base) {
       .map((x) => ({ no: x.p.no, key: x.key, text: base.get(x.key) }));
 
   const on = () => segsOn(base.get(SEGS_FLAG));
+  const back = () => segsBack(base.get(SEGS_FLAG));
 
   function getChat(key) {
     const chat = chatOfKey(key);
@@ -43,7 +44,7 @@ export function segLayer(base) {
     const chat = chatOfKey(key);
     const text = typeof value === "string" ? value : String(value);
     const legacy = base.get(key);
-    const plan = planSave(chat, text, segsOf(chat), { on: on(), legacyText: legacy });
+    const plan = planSave(chat, text, segsOf(chat), { on: on(), back: back(), legacyText: legacy });
     if (!plan) return base.set(key, text);
     let ok = true;
     for (const [k, t] of plan.sets) if ((await base.set(k, t)) === false) ok = false;

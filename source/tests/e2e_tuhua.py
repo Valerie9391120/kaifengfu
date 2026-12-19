@@ -224,7 +224,7 @@ with sync_playwright() as p:
         if pa.get_by_role("menuitem", name=re.compile("再点一次")).count():
             pa.get_by_role("menuitem", name=re.compile("再点一次")).click()
         pa.wait_for_timeout(1500)
-        gone = pa.evaluate(KV, "kfs2:chat:" + cid) is None and pa.evaluate(KV, "kfs2:img:draw." + k1) is None
+        gone = chat_gone(pa, cid) and pa.evaluate(KV, "kfs2:img:draw." + k1) is None
         ok(gone and all(kv_has(pa, "kfs2:thya:" + k) for k in [k1, k2, k3]) and pa.evaluate(KV, "kfs2:thya:" + k1) == big1, "删了那段对话：聊天里的图跟着删了，删之前拷到图画院里一份（跟聊天里那一张一模一样）")
         shut_side(pa)
         open_tuhua(pa)

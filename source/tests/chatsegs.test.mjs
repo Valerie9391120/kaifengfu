@@ -5,9 +5,10 @@ import { deriveVault, newSalt } from "../src/vault.js";
 import { createEngine, cmpTs } from "../src/engine.js";
 import {
   CHAT_PREFIX, SEG_PREFIX, SEGS_FLAG, SEG_CAP, isChatKey, isSegKey, chatOfKey, chatKeyOf, segPrefixOf, segKey, parseSegKey,
-  logicalKey, logicalKeys, segsOn, weigh, readList, joinSegs, legacyExtras, viewOf, planSave,
+  logicalKey, logicalKeys, segsOn, segsBack, mayTurnOn, SEGS_ALARM_VER, weigh, readList, joinSegs, legacyExtras, viewOf, planSave,
 } from "../src/chatSegs.js";
 import { segLayer } from "../src/segStore.js";
+import { turnOnIfReady } from "../src/app/useSegsSwitch.js";
 import { withChatSegs } from "../alarm/segs.js";
 import { createStore } from "../alarm/store.js";
 import fs from "node:fs";
@@ -212,6 +213,68 @@ const whole = (kv, chat) => joinSegs(segsIn(kv, chat).map((s) => s.text));
   ok(eq(readList(whole(kv3, "c")).map((m) => m.id), ["a", "b"]), "这一回删掉的那一条，旧整行里还留着：不捡回来");
 }
 
+// ---- 放开关之前看闹钟的心跳 ----
+{
+  const now = Date.UTC(2026, 11, 19, 12, 0, 0);
+  const beat = (o) => J({ v: 1, at: now - 60000, ...o });
+  ok(SEGS_ALARM_VER === "2026-12-19" && mayTurnOn(null, now) && mayTurnOn("", now) && mayTurnOn("坏的", now) && mayTurnOn("[]", now) === true, "没有心跳（没装过闹钟）、心跳读不出来：可以开");
+  ok(mayTurnOn(beat({ ver: "2026-12-19" }), now) && mayTurnOn(beat({ ver: "2027-01-05" }), now), "闹钟是认得小段的那一版、或者更新的：可以开");
+  ok(!mayTurnOn(beat({ ver: "2026-12-02" }), now) && !mayTurnOn(beat({ ver: "2026-11-21" }), now) && !mayTurnOn(beat({}), now) && !mayTurnOn(beat({ ver: 20261219 }), now), "闹钟是旧的、没写版本、版本不是字：不开");
+  ok(mayTurnOn(J({ v: 1, at: now - 31 * DAY, ver: "2026-11-21" }), now) && !mayTurnOn(J({ v: 1, at: now - 29 * DAY, ver: "2026-11-21" }), now) && !mayTurnOn(J({ v: 1, ver: "2026-11-21" }), now), "旧闹钟的心跳是一个月以前的（早不跑了）：不为它等；不到一个月、没写钟点的：照旧不开");
+  ok(segsBack("0") && !segsBack("1") && !segsBack(null) && !segsOn("0"), "开关写成 \"0\" 是往回搬，不算开着");
+}
+
+// ---- 手机放开关（app/useSegsSwitch.js 的 turnOnIfReady） ----
+{
+  const now = Date.UTC(2026, 11, 19, 12, 0, 0);
+  // 假的存档：手上有什么、同步一遍会拉下来什么、连没连上
+  const fake = (init = {}, { pulls = {}, offline = false, never = false } = {}) => {
+    const kv = new Map(Object.entries(init));
+    const log = [];
+    let status = { offline: false, lastSync: 0 };
+    return {
+      kv, log,
+      peek: (k) => (kv.has(k) ? kv.get(k) : null),
+      syncNow: async () => { log.push("sync"); for (const [k, v] of Object.entries(pulls)) kv.set(k, v); status = { offline, lastSync: never || offline ? 0 : now }; return 0; },
+      onStatus: (fn) => { fn(status); return () => {}; },
+      set: async (k, v) => { kv.set(k, v); log.push("set " + k + "=" + v); return true; },
+    };
+  };
+  const old = J({ v: 1, at: now - 60000, ver: "2026-12-02" });
+  const fresh = J({ v: 1, at: now - 60000, ver: "2026-12-19" });
+  let s1 = fake();
+  ok((await turnOnIfReady(s1, now)) === "on" && eq(s1.log, ["sync", "set kfs2:segs=1"]), "没装闹钟：先跟云端对一遍，再把开关放上");
+  s1 = fake({ [SEGS_FLAG]: "1" });
+  ok((await turnOnIfReady(s1, now)) === "has" && eq(s1.log, []), "开关已经在了：不对云端、不再放");
+  s1 = fake({ [SEGS_FLAG]: "0" });
+  ok((await turnOnIfReady(s1, now)) === "has" && eq(s1.log, []) && s1.kv.get(SEGS_FLAG) === "0", "开关写成 \"0\"（正往回搬）：不把它改回去");
+  s1 = fake({}, { offline: true });
+  ok((await turnOnIfReady(s1, now)) === "offline" && eq(s1.log, ["sync"]), "没连上：不放（云上是什么样还不知道）");
+  s1 = fake({}, { never: true });
+  ok((await turnOnIfReady(s1, now)) === "offline" && eq(s1.log, ["sync"]), "这一回一遍都没对成：不放");
+  s1 = fake({}, { pulls: { [SEGS_FLAG]: "1" } });
+  ok((await turnOnIfReady(s1, now)) === "has" && eq(s1.log, ["sync"]), "对云端的时候发现别的设备放过了：不再放一遍");
+  s1 = fake({ "kfs2:fox:state": old });
+  ok((await turnOnIfReady(s1, now)) === "alarm" && eq(s1.log, ["sync"]) && !s1.kv.has(SEGS_FLAG), "家里的闹钟还是旧的：不放");
+  s1 = fake({}, { pulls: { "kfs2:fox:state": old } });
+  ok((await turnOnIfReady(s1, now)) === "alarm" && !s1.kv.has(SEGS_FLAG), "手上没有心跳、对云端才拉到旧闹钟的心跳（刚登录的新设备）：不放");
+  s1 = fake({ "kfs2:fox:state": old }, { pulls: { "kfs2:fox:state": fresh } });
+  ok((await turnOnIfReady(s1, now)) === "on" && s1.kv.get(SEGS_FLAG) === "1", "闹钟换成新的了（新的心跳拉下来了）：放上");
+}
+
+// ---- 往回搬（开关写成 "0"） ----
+{
+  const msgs = [msg("a", 0, 0), msg("b", 1, 0), msg("c", 2, 0)];
+  const kv = new Map();
+  save(kv, "c", msgs, { on: true });
+  const more = msgs.concat([msg("d", 2, 1)]);
+  const plan = planSave("c", J(more), segsIn(kv, "c"), { back: true });
+  ok(eq(plan, { sets: [[chatKeyOf("c"), J(more)]], dels: [segKey("c", 1), segKey("c", 2), segKey("c", 3)] }), "往回搬：存成小段的对话，这一回整段写回一行（先写整行），小段都撤");
+  ok(planSave("c", J(more), [], { back: true }) === null && planSave("c", J(more), [], { back: true, on: true }) === null, "往回搬的时候，本来就是整行的照旧写整行");
+  const r = save(kv, "c", more, { back: true });
+  ok(kv.get(chatKeyOf("c")) === J(more) && segsIn(kv, "c").length === 0 && eq(r.sets, [chatKeyOf("c")]), "搬回去以后：只剩那一整行");
+}
+
 // ---- 乱改一气，每一步接起来都对 ----
 {
   let seed = 20261218;
@@ -322,6 +385,18 @@ function fakeEngine(init = {}) {
   // 开着开关的新对话
   await L2.set("kfs2:chat:new1", J([a]));
   ok(e2.kv.has(segKey("new1", 1)) && !e2.kv.has("kfs2:chat:new1") && L2.get("kfs2:chat:new1") === J([a]), "开关开着的新对话：直接是小段");
+  // 开关写成 "0"：往回搬
+  const e4 = fakeEngine({ [SEGS_FLAG]: "1" });
+  const L4 = segLayer(e4);
+  await L4.set("kfs2:chat:r1", J([a, b, c]));
+  e4.kv.set(SEGS_FLAG, "0");
+  e4.log.length = 0;
+  ok(L4.get("kfs2:chat:r1") === J([a, b, c]), "开关写成 \"0\"：还没存过的那段对话照样取得到整段");
+  await L4.set("kfs2:chat:r1", J([a, b, c, d]));
+  ok(eq(e4.log, ["set kfs2:chat:r1", "del " + segKey("r1", 1), "del " + segKey("r1", 2)]) && L4.get("kfs2:chat:r1") === J([a, b, c, d]) && e4.keys(SEG_PREFIX).length === 0, "开关写成 \"0\"：存一回就搬回一整行，小段撤掉");
+  e4.log.length = 0;
+  await L4.set("kfs2:chat:r2", J([a]));
+  ok(eq(e4.log, ["set kfs2:chat:r2"]), "开关写成 \"0\"：新对话照整行存");
   // 存不进去的那一回照实回
   const e3 = fakeEngine({ [SEGS_FLAG]: "1" });
   e3.set = async () => false;

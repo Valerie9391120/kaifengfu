@@ -301,7 +301,7 @@ with sync_playwright() as p:
             pa.get_by_role("menuitem", name=re.compile("再点一次")).click()
         pa.wait_for_timeout(1500)
         left = [k for k in keys if pa.evaluate(KV, k)]
-        ok(keys and not left and pa.evaluate(KV, "kfs2:chat:" + cid) is None, f"删了这段对话：他画的 {len(keys)} 张图跟着删了（剩 {len(left)}）")
+        ok(keys and not left and chat_gone(pa, cid), f"删了这段对话：他画的 {len(keys)} 张图跟着删了（剩 {len(left)}）")
     finally:
         print("\n页面报错：" + ("\n".join(errors[:10]) if errors else "无"))
         browser.close()

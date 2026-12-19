@@ -19,11 +19,14 @@
 //   头一回：手机和闹钟都认得两种存法。已经是小段的照小段写，还是整行的照旧写整行，谁也不动手搬。
 //   第二回：云端放上开关（kfs2:segs）。看见开关的才把整行搬成小段，新对话直接存成小段。
 // 旧版不认得小段：整行一撤，它看见的是“这段对话没了”。所以要等每一头都换上头一回的，再开开关。
+// 开关是手机放的（app/useSegsSwitch.js）：放之前先看家里那台闹钟的心跳是哪一版（mayTurnOn）。
+// 要退回去：把开关写成 "0"，手机再存哪段对话，就把它的小段拼回一整行（planSave 的 back）。
 // =====================================================
 
 export const CHAT_PREFIX = "kfs2:chat:";
 export const SEG_PREFIX = "kfs2:cseg:";
-export const SEGS_FLAG = "kfs2:segs"; // 云端的开关：值是 "1" 就照小段存
+export const SEGS_FLAG = "kfs2:segs"; // 云端的开关：值是 "1" 照小段存；"0" 往回搬（小段拼回整行）；没有就是还没开
+export const SEGS_ALARM_VER = "2026-12-19"; // 闹钟从这一版起认得小段（alarm/main.js 的 VERSION）
 export const SEG_CAP = 200000; // 一段装到多少算满（照传上去的分量估，字节）。封好再传大约是它的一又三分之一
 const DAY_MS = 86400000;
 const NO_WIDTH = 6;
@@ -35,6 +38,23 @@ export const chatKeyOf = (chat) => CHAT_PREFIX + chat;
 export const segPrefixOf = (chat) => SEG_PREFIX + chat + ":";
 export const segKey = (chat, no) => segPrefixOf(chat) + String(no).padStart(NO_WIDTH, "0");
 export const segsOn = (flag) => flag === "1";
+export const segsBack = (flag) => flag === "0";
+
+// 手机放开关之前看一眼：家里那台闹钟认不认得小段。foxState 是闹钟写进存档的心跳（kfs2:fox:state，见 fox.js）。
+//   没有心跳（没装过闹钟）：可以开；
+//   心跳里的版本够新：可以开；
+//   版本旧（或者没写版本）：不开，等她把闹钟换了、新的心跳到了再说。
+//   只有一样例外：那份旧心跳是一个月以前的了（闹钟早就不跑了），不为它一直等。
+export function mayTurnOn(foxState, now, { minVer = SEGS_ALARM_VER, stale = 30 * DAY_MS } = {}) {
+  let s = null;
+  try {
+    s = typeof foxState === "string" ? JSON.parse(foxState) : null;
+  } catch (e) {}
+  if (!s || typeof s !== "object" || Array.isArray(s)) return true;
+  if (typeof s.ver === "string" && s.ver >= minVer) return true;
+  if (Number.isFinite(s.at) && now - s.at > stale) return true;
+  return false;
+}
 
 // 一段的钥匙名 → 哪段对话、第几段；不是段的回 null
 export function parseSegKey(k) {
@@ -147,13 +167,17 @@ export function viewOf(segTexts, legacyText = null) {
 
 // 上头要存整段（wholeText）：底下该写哪几段、撤哪几样。
 //   segs：这段对话眼下的小段 [{ no, text }]；
-//   on：开关开着没有；legacyText：旧的整行还在的话是它的字（没有给 null）；cap：一段装到多少算满。
+//   on：开关开着没有；legacyText：旧的整行还在的话是它的字（没有给 null）；cap：一段装到多少算满；
+//   back：往回搬（开关写成了 "0"）——已经是小段的，这一回拼回一整行存，小段撤掉。
 // 回 null：照旧写整行（这段对话还不是小段，开关也没开）。
 // 不然回 { sets: [[钥匙名, 字], …], dels: [钥匙名, …] }：先照 sets 的次序写，再撤 dels（旧的整行排在最后撤：
 // 写到一半断了，整行还在，读的时候照 viewOf 捡得回来）。没变的段不在 sets 里。
-export function planSave(chat, wholeText, segs, { on = false, legacyText = null, cap = SEG_CAP } = {}) {
+export function planSave(chat, wholeText, segs, { on = false, back = false, legacyText = null, cap = SEG_CAP } = {}) {
   const have = (segs || []).slice().sort((a, b) => a.no - b.no);
-  if (!have.length && !on) return null;
+  if (!have.length && (!on || back)) return null;
+  // 往回搬：整段照旧写成一行，小段都撤掉（先写整行、后撤小段：写到一半断了，两样都在，照 viewOf 看得见整段）。
+  // 上头交下来的整段是照小段拼出来的（连旧整行里捡回来的），所以直接存它
+  if (back) return { sets: [[chatKeyOf(chat), wholeText]], dels: have.map((s) => segKey(chat, s.no)) };
   let msgs = readList(wholeText);
   if (!msgs) {
     // 要存的不是一串消息（不该有）：照旧整行存；已经有小段的话一并撤掉，免得两样对不上
