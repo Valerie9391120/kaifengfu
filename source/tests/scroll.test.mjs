@@ -912,5 +912,115 @@ function browser({ H = 3000, C = 600 } = {}) {
   ok(kinds.length === 0, `乱来 ${RUNS} 趟、${steps} 步（她滚、来话、图片晚到、发话、键盘、面板、点开思考、点圆钮、点上面，带着晚一拍的次序）：规矩一条没破`);
 }
 
+// ====================================================================================
+// 四、顶上接了一截更早的话（聊天记录只画最近的一截，见 src/chat/window.js）：lift
+// ====================================================================================
+{
+  // iPhone 的浏览器（没有滚动锚定）：东西高了，位置不会自己挪
+  const e = box(20000, 800);
+  const { f, said, wait } = world(e);
+  f.pin(); f.changed(); wait(1000);
+  e.scrollTop = 900; f.scrolled();
+  ok(f.stick() === false && f.away() === true, "翻到离顶九百像素：没跟着，圆钮出来");
+  e.scrollHeight += 17000; // 顶上接了一截，高了一万七
+  f.lift(17000);
+  ok(e.scrollTop === 17900, "lift：位置往下挪同样的高度，眼前那几条原地不动");
+  ok(f.stick() === false && f.away() === true, "lift 以后：还是没跟着，圆钮还在");
+  f.changed(); // 量大小的那个报进来
+  ok(e.scrollTop === 17900 && f.stick() === false, "接着报“变高了”：不被拽到底");
+  f.scrolled();
+  ok(e.scrollTop === 17900 && f.stick() === false && f.away() === true, "接着报“滚了一下”（位置是程序挪的）：不当成到底了");
+  ok(said.filter((v) => v === false).length <= 1, "这一路圆钮没被收过（只有刚打开那一回）");
+}
+{
+  // 留着滚动锚定的浏览器：东西高了它自己把位置挪了，lift(0) 只对账
+  const e = box(20000, 800);
+  const { f, wait } = world(e);
+  f.pin(); f.changed(); wait(1000);
+  e.scrollTop = 900; f.scrolled();
+  e.scrollHeight += 17000;
+  e.raw(17900); // 浏览器自己挪的
+  f.lift(0);
+  ok(e.scrollTop === 17900, "浏览器自己挪过了：lift(0) 不再挪");
+  f.changed(); f.scrolled();
+  ok(e.scrollTop === 17900 && f.stick() === false && f.away() === true, "lift(0) 把账对上了：后面报什么都不被拽到底");
+}
+{
+  // 为什么非对账不可：不叫 lift、自己把位置挪了的话，下一回会拿接之前的高度去量，量成“到底了”
+  const e = box(20000, 800);
+  const { f, wait } = world(e);
+  f.pin(); f.changed(); wait(1000);
+  e.scrollTop = 900; f.scrolled();
+  e.scrollHeight += 20000;
+  e.raw(20900);
+  f.changed();
+  ok(e.scrollTop === e.max, "（对照）不叫 lift 就挪位置：被当成到底、拽到了最底下——所以接一截一定走 lift");
+}
+{
+  // 正自己滑着（点了上面、点了圆钮）：不动
+  const e = box(20000, 800);
+  const { f, wait, tick } = world(e);
+  f.pin(); f.changed(); wait(1000);
+  e.scrollTop = 5000; f.scrolled();
+  f.top(); tick(3);
+  const mid = e.scrollTop;
+  f.lift(3000);
+  ok(e.scrollTop === mid && f.gliding() === "top", "正往顶上滑的时候叫 lift：不动，接着滑");
+  tick(ALL);
+  ok(e.scrollTop === 0 && !f.gliding(), "滑完停在顶上");
+  // 盒子没摆出来、给的不是数：不出事
+  const g = createFollow({ el: () => null, onAway: () => {}, raf: () => 0, caf: () => {}, now: () => 0, still: () => false });
+  g.lift(100);
+  f.lift(NaN);
+  ok(e.scrollTop === 0, "盒子没摆出来、给的不是数：什么都不动");
+}
+
+// ====================================================================================
+// 五、顶上收了一截（她在最底下跟着的时候才收）：kept
+// ====================================================================================
+{
+  // 没有滚动锚定：上头矮了，位置被收到新的底上
+  const e = box(40000, 800);
+  const { f, said, wait } = world(e);
+  f.pin(); f.changed(); wait(1000);
+  ok(e.scrollTop === e.max && f.stick(), "在最底下跟着");
+  e.scrollHeight -= 17000; e.scrollTop = e.scrollTop; // 浏览器把出了界的位置收回来
+  f.kept();
+  ok(e.scrollTop === e.max && f.stick() === true && f.away() === false, "收了一截：还在最底下，还跟着，圆钮收着");
+  e.scrollHeight += 300; f.changed();
+  ok(e.scrollTop === e.max, "接着来一条新话：照旧跟到底");
+  ok(!said.includes(true), "这一路圆钮没出来过");
+}
+{
+  // 留着滚动锚定，同一下底下又蹦出一条高的：浏览器把位置往上挪了一万七，离新的底三百像素
+  const e = box(40000, 800);
+  const { f, wait } = world(e);
+  f.pin(); f.changed(); wait(1000);
+  const was = e.scrollTop;
+  e.scrollHeight += -17000 + 300;
+  e.raw(was - 17000);
+  f.changed(); // 画面那一头先报“变了”：照平常的认法，这一挪被当成她翻走了
+  ok(f.stick() === false, "（对照）不叫 kept 的话：收了一截、同一下来了条高的，被认成“她翻走了”，这一条不跟");
+  f.kept();
+  ok(e.scrollTop === e.max && f.stick() === true && f.away() === false, "kept：照旧跟着，对到底，圆钮收着");
+  f.scrolled(); f.changed();
+  ok(e.scrollTop === e.max && f.stick() === true, "后面再报什么：还在最底下跟着");
+}
+{
+  // 正自己滑着、盒子没摆出来：不动
+  const e = box(40000, 800);
+  const { f, wait, tick } = world(e);
+  f.pin(); f.changed(); wait(1000);
+  e.scrollTop = 5000; f.scrolled();
+  f.top(); tick(3);
+  const mid = e.scrollTop;
+  f.kept();
+  ok(e.scrollTop === mid && f.gliding() === "top" && f.stick() === false, "正往顶上滑的时候叫 kept：不动，不改成跟着");
+  tick(ALL);
+  const g = createFollow({ el: () => null, onAway: () => {}, raf: () => 0, caf: () => {}, now: () => 0, still: () => false });
+  g.kept();
+  ok(true, "盒子没摆出来的时候叫 kept：不出事");
+}
+
 console.log(`\n通过 ${pass}  失败 ${failN}`);
 process.exit(failN ? 1 : 0);

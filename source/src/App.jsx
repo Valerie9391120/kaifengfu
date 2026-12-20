@@ -31,6 +31,7 @@ import { newId, fmtChars, safeParse } from "./util.js";
 import { useBackup } from "./app/useBackup.js";
 import { ChatWeigh } from "./panels/ChatWeigh.jsx";
 import { useSegsSwitch } from "./app/useSegsSwitch.js";
+import { useRowWindow } from "./app/useRowWindow.js";
 import { useMemoryLib } from "./app/useMemoryLib.js";
 import { useAvatarBook } from "./app/useAvatarBook.js";
 import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, memePic, setMemePic, setMemeFinder, newMemesFrom, parseReadme } from "./memes.js";
@@ -5982,6 +5983,8 @@ export default function App({ account = {} }) {
   // 聊天记录里那行“抄成了提要”的小字：只摆眼下作数的那一份（单子里更早的几份不摆，它们已经被这一份接过去了）
   const liveRecap = useMemo(() => pickRecap(messages, recaps).recap, [messages, recaps]);
   const rows = useMemo(() => buildRows(messages, reveal, stoppedId, liveRecap, moreId), [messages, reveal, stoppedId, liveRecap, moreId]);
+  // 只画最近的一截，往上翻到头再接一截（见 chat/window.js）。下面画的是 win.shown；rows 还是整段
+  const win = useRowWindow(rows, chatId, { el: () => scrollRef.current, rowsEl: () => rowsRef.current, follow });
   // ---- 聊天记录那一整列记成一份（rowsView）----
   // 打字（input）、点进点出输入框（taFocus、compact）、表情包面板这些只动输入区的事，原来也把几百条气泡
   // 一条条过一遍，对话长了点一下输入框就一顿一顿（12 月 5 日她报的）。这里把整列记成一份：
@@ -5995,7 +5998,7 @@ export default function App({ account = {} }) {
   rowsH.current = { switchVersion, askAgain, playVoice, openPage, follow, call, chatId };
   const rowsView = useMemo(
     () =>
-      rows.map((row) => {
+      win.shown.map((row) => {
         if (row.type === "sep") {
           return (
             <div key={row.key} className="text-center" style={{ fontSize: 11.5, color: T.inkFaint, margin: "16px 0 4px" }}>
@@ -6113,7 +6116,7 @@ export default function App({ account = {} }) {
       }),
     // 这些变了这一列才真会长得不一样：话本身（rows）、主题、分隔行上的钟点（now，半分钟走一格）、头像、
     // 翻版本那一行的忙闲（loading）、心里话开合、图、文书、语音、听没听过、正放着哪条、画
-    [rows, theme, now, avatars, loading, openThinking, imgs, docs, voices, heard, playing, draws, memeView]
+    [win.shown, theme, now, avatars, loading, openThinking, imgs, docs, voices, heard, playing, draws, memeView]
   );
   // 眼下浮着的那张选项卡（见上面 askView）：那一条还在、那一样还是没答的卡，才摆。狐宇宙、打着电话的时候不摆
   const askMsg = askView && !call && !isFoxChat(chatId) ? messages.find((m) => m.id === askView.msgId) : null;
@@ -6795,9 +6798,18 @@ export default function App({ account = {} }) {
         <div
           ref={scrollRef}
           onClick={() => memePanel && setMemePanel(false)}
-          onScroll={() => follow.scrolled()}
-          onTouchStart={() => follow.touch()}
-          onWheel={() => follow.touch()}
+          onScroll={() => {
+            follow.scrolled();
+            win.check();
+          }}
+          onTouchStart={() => {
+            follow.touch();
+            win.check();
+          }}
+          onWheel={() => {
+            follow.touch();
+            win.check();
+          }}
           className="kfs-chat-scroll relative z-10 flex-1 overflow-y-auto overflow-x-hidden"
           style={{ padding: "8px 14px 12px" }}
         >

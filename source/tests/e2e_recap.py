@@ -60,7 +60,30 @@ def marks(body): return [(i, j, b["cache_control"]) for i, m in enumerate(body["
 def ask_text(c): return "\n".join(b["text"] for b in c["body"]["messages"][0]["content"] if b["type"] == "text")
 def asked_rows(c): return int((re.search(r"〔要抄的原话，一共 (\d+) 条", ask_text(c)) or [0, 0])[1])
 def recaps_of(page, cid): return json.loads(page.evaluate(KV, "kfs2:recap:" + cid) or "null")
-def rows_on(page): return page.locator(".kfs-recap").count()
+# 聊天记录只画最近的一截（12 月 19 日起，见 src/chat/window.js）：那行小字摆在提要抄到的那一条后面，长对话里常常在这一截上头，
+# 要往上翻才画出来。这里看它之前先一截一截翻到头（整段都画出来），跟她自己往上翻去找是一回事。
+# 翻的办法同 tests/e2e_window.py：位置拨到顶、滚轮动一下，接上一截；行数不再长了就是到头了
+SHOW_ALL = """async () => { const e = document.querySelector('.kfs-chat-scroll'); if (!e || !e.clientHeight) return 0;
+  const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const count = () => document.querySelectorAll('.kfs-chat-rows > *').length;
+  let same = 0, last = count();
+  for (let i = 0; i < 80 && same < 2; i++) {
+    e.scrollTop = 0; await frame();
+    e.dispatchEvent(new WheelEvent('wheel', { deltaY: -40, bubbles: true })); await frame();
+    const n = count(); same = n === last ? same + 1 : 0; last = n;
+  }
+  return last; }"""
+def show_all(page): return page.evaluate(SHOW_ALL)
+def rows_on(page):
+    show_all(page)
+    return page.locator(".kfs-recap").count()
+# 等那行小字变成 n 行（抄提要是他回完话以后在后头办的，要等）
+def wait_rows_on(page, n, timeout=15000):
+    end = time.time() + timeout / 1000
+    while time.time() < end:
+        if rows_on(page) == n: return True
+        time.sleep(0.3)
+    return False
 # 单子里眼下作数的那一份：抄到的那一条在这段对话里、又最靠后（和 src/recap.js 的 pickRecap 一个意思）
 def live(recs, ids):
     good = [r for r in (recs or []) if isinstance(r.get("parts"), list) and r["parts"] and r.get("upto") in ids]
@@ -98,7 +121,11 @@ AGE = """(ms) => { const b = JSON.parse(localStorage.getItem('kfs-recap-bad') ||
 def ledger(page): return json.loads(page.evaluate("localStorage.getItem('kfs-recap-bad')") or "{}")
 def held(): return mock("/__debug/claude-held")["held"]
 def away(page, gone): page.evaluate("(v) => window.__away(v)", gone)
+def around(page):
+    show_all(page)
+    return page.evaluate(AROUND)
 def open_recap(page):
+    show_all(page)
     page.locator(".kfs-recap button").scroll_into_view_if_needed()
     page.locator(".kfs-recap button").click()
     page.locator(".kfs-recap-body").wait_for(timeout=5000)
@@ -191,7 +218,7 @@ with sync_playwright() as p:
             chained = False
     ok(chained, "后面三趟：每一趟接着上一趟抄到的下一条往后抄，前面抄好的几段带着给他对照，原话不重寄")
 
-    ok(wait_js(pa, "document.querySelectorAll('.kfs-recap').length === 1", 15000), "抄好了：聊天记录里多了一行小字（抄了四趟也只有一行）")
+    ok(wait_rows_on(pa, 1, 15000), "抄好了：聊天记录里多了一行小字（抄了四趟也只有一行）")
     recs = recaps_of(pa, "old-chat-1") or []
     rec = live(recs, ids)
     ok(len(recs) == 4 and sorted(len(r["parts"]) for r in recs) == [1, 2, 3, 4] and rec and len(rec["parts"]) == 4 and all("text" not in r for r in recs),
@@ -202,7 +229,7 @@ with sync_playwright() as p:
        "存下来的每一段：他顺手写的心里话、聊天的记号都清掉了；记着这一段抄的是几点到几点的原话")
     stored = chat_by(pa, "old-chat-1")
     ok(len(stored) == N + 2 and [m["id"] for m in stored[:N]] == ids and not any(m.get("role") not in ("her", "him", "event") for m in stored), "对话那一串消息一个字没动，里面没添新东西")
-    pos = pa.evaluate(AROUND)
+    pos = around(pa)
     ok(pos["text"] == "这以前的，他抄成了提要" and OLD[rec["n"] - 1]["raw"][:8] in pos["before"] and OLD[rec["n"]]["text"][:8] in pos["after"], "那行小字摆在抄到的那一条后面、留下的头一句前面")
 
     # API 面板：最后一回问的是抄提要，“上一条”那几行还得是她上一句话的
@@ -251,7 +278,7 @@ with sync_playwright() as p:
        f"第五趟接着第四趟抄到头了：一共抄到第 {rec2['n']} 条，不再记着“还没抄完”")
     ok(60 <= kept <= 110, f"最近的 {kept} 条旧话（一万五千字上下）留着原话没抄")
     close_sheet(pa)
-    pos = pa.evaluate(AROUND)
+    pos = around(pa)
     ok(rows_on(pa) == 1 and OLD[rec2["n"] - 1]["raw"][:8] in pos["before"] and OLD[rec2["n"]]["text"][:8] in pos["after"], "那行小字还是只有一行，挪到了新抄到的地方")
 
     r0 = len(recap_calls())
@@ -318,7 +345,7 @@ with sync_playwright() as p:
     second_device(pb)
     side(pb)   # 进门是新的一页：从侧栏点开那段长对话
     pb.get_by_text("旧的长对话").first.click(); pb.wait_for_timeout(1200)
-    ok(wait_js(pb, "document.querySelectorAll('.kfs-recap').length === 1", 15000) and (live(recaps_of(pb, "old-chat-1"), ids) or {}).get("id") == rec2["id"], "另一台设备：提要跟着云端同步过来了，那行小字也在")
+    ok(wait_rows_on(pb, 1, 15000) and (live(recaps_of(pb, "old-chat-1"), ids) or {}).get("id") == rec2["id"], "另一台设备：提要跟着云端同步过来了，那行小字也在")
     chat(pb, "换了台设备问")
     body = chat_calls()[-1]["body"]
     ok(any(t.startswith(f"【前情提要】这段对话聊得很长了，头 {rec2['n']} 条") and whole(rec2) in t for t in first_texts(body)), "在另一台设备上说话：寄的也是提要加原话")
@@ -332,7 +359,7 @@ with sync_playwright() as p:
     pa.get_by_role("button", name="再点一次，丢掉最近抄的这一趟").click(); pa.wait_for_timeout(800)
     recs = recaps_of(pa, "old-chat-1") or []
     back = live(recs, ids)
-    pos = pa.evaluate(AROUND)
+    pos = around(pa)
     ok(pa.locator(".kfs-recap-body").count() == 0 and len(recs) == 4 and back["id"] == rec["id"] and rows_on(pa) == 1 and OLD[rec["n"] - 1]["raw"][:8] in pos["before"] and pa.get_by_text("丢掉了，他下回回完话会重抄").count() == 1,
        "再点一次：最近抄的那一趟丢掉了，作数的退回上一份（四段），那行小字挪回去；原话一条不动")
     ok(len(chat_by(pa, "old-chat-1")) >= N + 2, "对话还是那些")
@@ -340,7 +367,14 @@ with sync_playwright() as p:
     side(pb)
     pb.get_by_role("button", name="头像与设置").click(); pb.wait_for_timeout(500)
     pb.get_by_role("button", name=re.compile("现在同步")).click()
-    ok(wait_js(pb, f"(() => {{ const el = document.querySelector('.kfs-recap'); const all = el ? [...el.parentElement.children] : []; const i = all.indexOf(el); return i > 0 && all[i - 1].textContent.includes({json.dumps(OLD[rec['n'] - 1]['raw'][:8], ensure_ascii=False)}); }})()", 15000),
+    def moved_back():
+        end = time.time() + 15
+        while time.time() < end:
+            pos_b = around(pb)
+            if pos_b and OLD[rec["n"] - 1]["raw"][:8] in pos_b["before"]: return True
+            time.sleep(0.3)
+        return False
+    ok(moved_back(),
        "另一台设备正开着这段对话：同步下来以后，那行小字当场跟着挪回去（不用重开）")
     B.close()
     # 他下回回完话：把丢掉的那一趟重抄。重抄的这一趟还在路上，她又把上一份也丢了：路上这一趟是接着那一份抄的，不能把丢掉的带回来
@@ -357,7 +391,7 @@ with sync_playwright() as p:
     ok(wait_mock(lambda: len(recap_calls()) == r0 + 1, 15), "路上的那一趟答回来了")
     pa.wait_for_timeout(2500)
     recs = recaps_of(pa, "old-chat-1") or []
-    pos = pa.evaluate(AROUND)
+    pos = around(pa)
     ok(len(recs) == 3 and live(recs, ids)["id"] == three["id"] and not any(len(r["parts"]) > 3 for r in recs) and rows_on(pa) == 1 and OLD[three["n"] - 1]["raw"][:8] in pos["before"] and len(recap_calls()) == r0 + 1 and ledger(pa) == {},
        "答回来的那一趟不存（它接着的那一份已经丢了，存了的话丢掉的那几段又回来了）；也不算没抄成")
     r0 = len(recap_calls())
@@ -401,7 +435,7 @@ with sync_playwright() as p:
     pa.wait_for_timeout(5000)
     ok(len(recap_calls()) == r0 + 1 and recaps_of(pa, "old-chat-2") is None, "她不在眼前：先不抄（这头随时会断，白花一回钱）")
     away(pa, False)
-    ok(wait_mock(lambda: len(recap_calls()) == r0 + 5, 40) and wait_js(pa, "document.querySelectorAll('.kfs-recap').length === 1", 15000), "她回到眼前：歇一下接着抄，这回抄成了（连抄四趟）")
+    ok(wait_mock(lambda: len(recap_calls()) == r0 + 5, 40) and wait_rows_on(pa, 1, 15000), "她回到眼前：歇一下接着抄，这回抄成了（连抄四趟）")
     pa.wait_for_timeout(1500)
     rec2b = live(recaps_of(pa, "old-chat-2"), ids2)
     ok(rec2b and rec2b["upto"].startswith("乙") and len(rec2b["parts"]) == 4 and rec2b["more"] is True and note_count(pa) == 0 and "old-chat-2" not in ledger(pa), "第二段对话也有了自己的提要；抄成了，账上那一笔清掉")
@@ -472,11 +506,11 @@ with sync_playwright() as p:
     # 翻到别的对话：各是各的（侧栏里只列最近两段：第三段、第二段）
     side(pa)
     pa.get_by_text("第二段旧对话").first.click(); pa.wait_for_timeout(1500)
-    pos = pa.evaluate(AROUND)
+    pos = around(pa)
     ok(last_chat(pa) == "old-chat-2" and rows_on(pa) == 1 and OLD2[rec2b["n"] - 1]["raw"][:8] in pos["before"], "翻到第二段：摆的是它自己的那行小字")
     side(pa)
     pa.get_by_text("第三段旧对话").first.click(); pa.wait_for_timeout(1500)
-    pos = pa.evaluate(AROUND)
+    pos = around(pa)
     ok(last_chat(pa) == "old-chat-3" and rows_on(pa) == 1 and OLD3[rec3["n"] - 1]["raw"][:8] in pos["before"], "翻回第三段：摆的是它自己的那行小字")
 
     # ================= 删对话：提要跟着删 =================
@@ -498,7 +532,7 @@ with sync_playwright() as p:
                "parts": [{"text": f"（种下的第{k + 1}段）" + "旧" * 70, "t0": OLD4[span(k)[0]]["ts"], "t1": OLD4[span(k)[1]]["ts"], "rows": span(k)[1] - span(k)[0] + 1} for k in range(17)]}
     broken = {"id": "broken", "upto": ids4[699], "text": "没分段的一整份（不是这一版的写法）", "at": now_ms, "ts": OLD4[699]["ts"], "n": 700}
     plant(pa, "old-chat-4", OLD4, "第四段旧对话", extra=[("kfs2:recap:old-chat-4", json.dumps([planted, broken], ensure_ascii=False))] + [(f"kfs2:img:丁img{i}", PNG) for i in PHOTO_TURNS])
-    pos = pa.evaluate(AROUND)
+    pos = around(pa)
     ok(rows_on(pa) == 1 and OLD4[at400]["raw"][:8] in pos["before"] and pa.locator("img[src^='data:image/png']").count() >= 6, "第四段旧对话：有一份十七段的提要（抄到第 400 条），后面有六张照片；单子里那份不成样子的不认")
     # 作数的只有这一份：点“丢掉重抄”，面板里照实写丢的是整份（只看字，不真丢）
     open_recap(pa)
@@ -547,7 +581,7 @@ with sync_playwright() as p:
     ok(len(with_img) == 1 and len(img_at) == 6 and all(content[i - 1].get("type") == "text" and content[i - 1]["text"].endswith("卿卿：[照片，图跟在这一行后面]") for i in img_at) and all(content[i]["source"].get("media_type") == "image/png" and content[i]["source"].get("data") for i in img_at)
        and f"卿卿：{OLD4[at400 + 1]['text'][:9]}" in ask_text(pieces[0]) and "（测试并提要）把最早的 9 段并成了一段" in ask_text(pieces[0]) and "最长不超过 900 字" in rule_of(pieces[0]),
        "并完接着抄：从第 401 条抄起，前面并好的那几段带着给他对照；抄到照片的那一趟，六张图各跟在说明它的那一行后面")
-    ok(last_chat(pa) == "old-chat-2" and rows_on(pa) == 1 and OLD2[rec2b["n"] - 1]["raw"][:8] in pa.evaluate(AROUND)["before"], "眼前的第二段对话没被搅动：摆的还是它自己的那行小字")
+    ok(last_chat(pa) == "old-chat-2" and rows_on(pa) == 1 and OLD2[rec2b["n"] - 1]["raw"][:8] in around(pa)["before"], "眼前的第二段对话没被搅动：摆的还是它自己的那行小字")
     side(pa)
     pa.get_by_text("第四段旧对话").first.click(); pa.wait_for_timeout(1500)
     recs4 = recaps_of(pa, "old-chat-4") or []
@@ -557,7 +591,7 @@ with sync_playwright() as p:
     ok(rec4 and len(rec4["parts"]) == 9 + len(pieces) and rec4["parts"][0]["text"].startswith("（测试并提要）把最早的 9 段并成了一段。") and rec4["parts"][0]["rows"] == 216 and rec4["parts"][0]["t0"] == OLD4[0]["ts"] and rec4["parts"][0]["t1"] == OLD4[215]["ts"]
        and [x["text"] for x in rec4["parts"][1:9]] == [x["text"] for x in planted["parts"][9:]] and rec4["parts"][9 + photo_piece]["text"] == piece_text(asked4[photo_piece], False, 6) and rec4["n"] == at400 + 1 + sum(asked4) and not any(r.get("id") == "broken" for r in recs4),
        f"翻回第四段：提要是 {rec4 and len(rec4['parts'])} 段（并出来的一段记着它管的是哪两百多条、几点到几点，后八段原样，再加新抄的），抄到第 {rec4 and rec4['n']} 条")
-    pos = pa.evaluate(AROUND)
+    pos = around(pa)
     ok(rows_on(pa) == 1 and OLD4[rec4["n"] - 1]["raw"][:8] in pos["before"] and pa.get_by_text("收到：丁这段接着聊").count() >= 1, "那行小字挪到了新抄到的地方；他的回话也在")
     chat(pa, "照片的事还记得吗")
     body = chat_calls()[-1]["body"]
