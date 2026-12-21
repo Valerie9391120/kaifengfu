@@ -32,6 +32,7 @@ import { useBackup } from "./app/useBackup.js";
 import { ChatWeigh } from "./panels/ChatWeigh.jsx";
 import { useSegsSwitch } from "./app/useSegsSwitch.js";
 import { useRowWindow } from "./app/useRowWindow.js";
+import { isWide, sideWidth, chatWidth } from "./wide.js";
 import { useMemoryLib } from "./app/useMemoryLib.js";
 import { useAvatarBook } from "./app/useAvatarBook.js";
 import { MEME_DATA, MEME_MAP, LATE_MEMES, RAW_BASE, memeSrc, memePic, setMemePic, setMemeFinder, newMemesFrom, parseReadme } from "./memes.js";
@@ -265,7 +266,9 @@ export default function App({ account = {} }) {
   const rootRef = useRef(null);
   const theme = useTheme();
   const [W, setW] = useState(390);
-  const drawerW = Math.round(W * 0.82);
+  // 电脑上的宽窗口：侧栏一直在左边，对话在右边（见 wide.js）。不宽的时候照旧，侧栏占八成、拉出来
+  const wide = isWide(W);
+  const drawerW = sideWidth(W);
 
   const [splash, setSplash] = useState(true);
   const [splashFade, setSplashFade] = useState(false);
@@ -4774,7 +4777,8 @@ export default function App({ account = {} }) {
   // 键盘开着（输入框有焦点）或者表情包面板开着：一行，左边加号，中间打字，右边笑脸和发送；
   // 都收下去：照原来两行，上面打字，下面加号、笑脸、模型……手手（开关触感空间）、发送。
   // 打字的框一直是同一个（摆在一张格子里换格子，不换地方）：换来换去焦点不丢、键盘不收
-  const compact = taFocus || memePanel;
+  // 电脑上的宽窗口（见 wide.js）：没有弹出来的键盘，点进输入框不用缩成一行，模型、听写那排留着；表情包面板开着照旧一行
+  const compact = (taFocus && !wide) || memePanel;
   const composeSlots = compact
     ? [!editing && "plus", "ta", !editing && "smile", "key"].filter(Boolean)
     : [!editing && "plus", !editing && "smile", "model", "gap", "mic", "key"].filter(Boolean);
@@ -5908,6 +5912,7 @@ export default function App({ account = {} }) {
   // 只认一根手指。落下了第二根，这一回就不算划侧栏了（拖到一半的弹回去），等手指全抬起来再从头认：
   // 整页不许捏以后，两根手指往里一捏，头一根正好是往右走的，原来会被当成右划、把侧栏带出来
   const onTouchStart = (e) => {
+    if (wide) return; // 宽窗口里侧栏一直在，没有拉出来、划回去这一说
     if (sheet || historyOpen || splash || viewer || menu || diaryOpen || boxOpen || thOpen || dibaoOpen || docView || recapView || lotusOpen || qxOpen || pdOpen || deskOpen) return;
     if (e.touches.length > 1) {
       touch.current = null;
@@ -5946,7 +5951,7 @@ export default function App({ account = {} }) {
     setDragX(null);
   };
 
-  const x = dragX !== null ? dragX : drawerOpen ? drawerW : 0;
+  const x = wide ? drawerW : dragX !== null ? dragX : drawerOpen ? drawerW : 0;
   const progress = drawerW ? x / drawerW : 0;
   // ---- 对话窗跟着侧栏让开、滑回来（见 slide.js）----
   // 它的 transform 不交给系统动画（不写 CSS 过渡），在这里一帧一帧写：长对话里 iPhone 的 WebKit 会在系统动画那一下
@@ -5964,9 +5969,10 @@ export default function App({ account = {} }) {
   }
   const dragging = dragX !== null;
   useLayoutEffect(() => {
-    if (dragging) slideRef.current.jump(x);
+    // 宽窗口里对话窗就待在侧栏右边：一下到位，不滑（窗口拉宽拉窄的时候跟着走）
+    if (dragging || wide) slideRef.current.jump(x);
     else slideRef.current.to(x);
-  }, [x, dragging]);
+  }, [x, dragging, wide]);
   useEffect(() => () => slideRef.current.stop(), []);
   // 侧栏收起来：日期卡片上的“去看并蒂莲”变回纪念日那行（别处落手指的那一道在 DaysCard 里，这一道兜着不是手指收起的那些）
   useEffect(() => {
@@ -6606,6 +6612,7 @@ export default function App({ account = {} }) {
       // clip 是干脆不当滚动容器；不认 clip 的老浏览器退回类名里的 hidden，再靠下面的 onScroll 挪回去
       // top 和 height 不写在这儿：平时的在 input.css（[data-kfs-kbshell]），键盘开着的时候 keyboard.js 直接写在这一层身上
       data-kfs-kbshell=""
+      data-kfs-wide={wide ? "" : undefined}
       style={{ position: "fixed", left: 0, width: "100%", overflow: "clip", background: T.bg, fontFamily: SANS, color: T.ink }}
       onScroll={(e) => {
         const el = e.currentTarget;
@@ -6701,9 +6708,11 @@ export default function App({ account = {} }) {
         className="absolute inset-0 flex flex-col overflow-hidden"
         style={{
           transition: dragX === null ? "border-radius .35s" : "none",
-          borderRadius: x > 0 ? 30 : 0,
-          boxShadow: x > 0 ? "-14px 0 40px rgba(var(--k-shade),0.2)" : "none",
+          borderRadius: !wide && x > 0 ? 30 : 0,
+          // 宽窗口里它不是“被推到一边的那一页”，是右边那一块：没有圆角和投影，跟侧栏之间一道细线；宽是窗口减掉侧栏
+          boxShadow: wide ? "-1px 0 0 rgba(var(--k-ink),0.12)" : x > 0 ? "-14px 0 40px rgba(var(--k-shade),0.2)" : "none",
           background: WALL.paper,
+          ...(wide ? { right: "auto", width: chatWidth(W) } : null),
         }}
       >
         {/* 聊天背景：主题自带的那一张；“自定义聊天背景”开着、选好了图（见 wall.js），不管哪个主题都是她选的那一张。
@@ -7186,7 +7195,7 @@ export default function App({ account = {} }) {
         />
 
         {/* 侧栏打开时，点露出来的这一条关掉 */}
-        {x > 0 && <div className="absolute inset-0 z-30" onClick={() => setDrawerOpen(false)} />}
+        {!wide && x > 0 && <div className="absolute inset-0 z-30" onClick={() => setDrawerOpen(false)} />}
       </div>
 
       {renderSheet()}
