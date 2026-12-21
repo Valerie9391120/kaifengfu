@@ -1,8 +1,8 @@
-import { useState, useRef, useEffect, Fragment } from "react";
+import { useState, useRef, useEffect, useSyncExternalStore, Fragment } from "react";
 import { DOC_FMT } from "../docs.js";
 import { richBlocks, richLinks } from "../rich.js";
 import { fmtChars } from "../util.js";
-import { memeSrc, resolveMeme } from "../memes.js";
+import { memeSrc, resolveMeme, onMemePics, memePicsVer } from "../memes.js";
 import { T, flat, BUBBLE_GLASS, fill, HAIRLINE } from "../ui/style.js";
 import { Icon } from "../ui/Icon.jsx";
 import { Avatar } from "../ui/Avatar.jsx";
@@ -61,10 +61,13 @@ function renderRich(text) {
 // 表情包。file 多半是那一张的编号；他发的、落地时没认出来的，存着的是他写的那几个字（一个旧名字、抄岔了的号……）：
 // 画的时候照眼下的库再认一回（resolveMeme，见 ../memes.js、../memeBook.js 的 findMeme），认出来了就照样画那一张。
 // 两种画不出来的分开说：库里没有这一张（他写的认不出），和认得是哪一张、图一时取不到
+// （仓库里的图没取下来；她添的那种，图还没同步到这台设备上——到了以后这里跟着换成图，不用重开）
 function MemeImg({ file, her, width = 140 }) {
+  useSyncExternalStore(onMemePics, memePicsVer);
   const real = resolveMeme(file);
+  const src = real ? memeSrc(real) : null;
   const [bad, setBad] = useState(""); // 哪一张的图没取到（认成了别的一张以后重新试）
-  if (!real || bad === real) {
+  if (!real || !src || bad === real) {
     return (
       <div
         className={"kfs-meme-missing text-[12px]"}
@@ -78,7 +81,7 @@ function MemeImg({ file, her, width = 140 }) {
   return (
     <img
       key={real}
-      src={memeSrc(real)}
+      src={src}
       alt=""
       draggable={false}
       onError={() => setBad(real)}

@@ -21,7 +21,7 @@ import { parseReply } from "../src/reply.js";
 import { loadHisBook, settleHisAvatar, hisAvatarOk } from "../src/hisBook.js";
 import { DIARY_TOOLS, DIARY_NAMES, DIARY_KEY, isDiaryCall, runDiaryCalls, toolCallsOf } from "../src/diaryTools.js";
 import { tyReader } from "../src/tongye/host.js";
-import { MEME_DATA, RAW_BASE, newMemesFrom, parseReadme } from "../src/memes.js";
+import { MEME_DATA, LATE_MEMES, RAW_BASE, newMemesFrom, parseReadme } from "../src/memes.js";
 import { MEME_BOOK_KEY, MEME_NO_KEY, memePicKey, isOwnMeme, readMemeBook, readMemeNos, viewOf, findMeme, lookupMeme, settleMemes } from "../src/memeBook.js";
 import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "../src/bookTools.js";
 import { DIBAO_TOOLS, DIBAO_NAMES, isDibaoCall, runDibaoCalls, cutDibao, dibaoIo, unreadDibao } from "../src/dibaoTools.js";
@@ -208,7 +208,8 @@ const mcpsOf = (st) => (st.mcps || []).filter((m) => m && m.enabled && m.url);
 const BAKED_MEMES = MEME_DATA.map((m) => ({ file: m.file, name: m.name, text: m.text, tone: m.tone }));
 // 每一张挂着它的号（他发表情包照号认，见 src/memeBook.js 文件头“号”那一段）：号存在另一份里，这头只读不写——
 // 还没有号的照先后现给，跟手机那头算出来的一样，存是手机那头的事
-export const memeBookOf = (raw, extras = [], nos = null) => viewOf(readMemeBook(raw, BAKED_MEMES), extras, readMemeNos(nos)).book;
+// 后补烤进来的那些照“新添的”给过去（同手机那头，见 src/memes.js 的 LATE_MEMES）：仓库的 README 拉不到的时候它们也在
+export const memeBookOf = (raw, extras = [], nos = null) => viewOf(readMemeBook(raw, BAKED_MEMES), LATE_MEMES.concat(extras || []), readMemeNos(nos)).book;
 // 这一回的表情包库（gather 取好的；手上没有的照没存过的算）
 const bookOf = (ctx) => ctx.memeBook || memeBookOf(null, ctx.extras || []);
 const lookupOf = (ctx) => (file) => lookupMeme(bookOf(ctx), file);

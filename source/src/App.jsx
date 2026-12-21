@@ -34,7 +34,7 @@ import { useSegsSwitch } from "./app/useSegsSwitch.js";
 import { useRowWindow } from "./app/useRowWindow.js";
 import { useMemoryLib } from "./app/useMemoryLib.js";
 import { useAvatarBook } from "./app/useAvatarBook.js";
-import { MEME_DATA, MEME_MAP, RAW_BASE, memeSrc, memePic, setMemePic, setMemeFinder, newMemesFrom, parseReadme } from "./memes.js";
+import { MEME_DATA, MEME_MAP, LATE_MEMES, RAW_BASE, memeSrc, memePic, setMemePic, setMemeFinder, newMemesFrom, parseReadme } from "./memes.js";
 import { MEME_BOOK_KEY, MEME_NO_KEY, memePicKey, PIC_SIDE, isOwnMeme, readMemeBook, packMemeBook, readMemeNos, packMemeNos, viewOf, findMeme, usable, lookupMeme, settleMemes, addMeme, describeMeme, freeName, nameTaken, dropMemes, frontMemes, parseMemeDesc, MEME_DESC_RULE, memeDescRedo, memeDescDup, MEME_DESC_LEAD } from "./memeBook.js";
 import { BOOK_TOOLS, BOOK_NAMES, isBookCall, runBookCalls, cutBook } from "./bookTools.js";
 import { DIBAO_TOOLS, DIBAO_NAMES, isDibaoCall, runDibaoCalls, cutDibao, dibaoIo, unreadDibao } from "./dibaoTools.js";
@@ -194,6 +194,8 @@ const CUT_DIARY = "没翻：这一回的回话没写完整（多半是写到长�
 const CALL_NAMES = new Set([...GAME_NAMES, ...DIARY_NAMES, ...QX_NAMES, ...ROOM_NAMES, ...LUOFU_LOOK_NAMES, ...BOOK_NAMES, ...DIBAO_NAMES]);
 // 烤进包里的那一批表情包（只要名字那几样；图在 MEME_MAP 里）：表情包库从没动过的时候就是它们（见 memeBook.js）
 const BAKED_MEMES = MEME_DATA.map((m) => ({ file: m.file, name: m.name, text: m.text, tone: m.tone }));
+// 认表情包库的时候当“新添的”给过去的：后补烤进来的那些，加上仓库 README 里再新认的（见 memes.js 的 LATE_MEMES）
+const memeExtrasOf = (fresh) => LATE_MEMES.concat(fresh || []);
 // 这一回是不是这台设备发的（江湖棋局那段原来只写 dev；10 月 18 日起每一回都写 from）
 const ownJob = (info) => !!(info && info.extra && (info.extra.dev === DEVICE_ID || info.extra.from === DEVICE_ID));
 
@@ -643,12 +645,12 @@ export default function App({ account = {} }) {
   extraMemesRef.current = extraMemes;
   const memeNosRef = useRef({});
   const [memeNosAt, setMemeNosAt] = useState(0);
-  const memeView = useMemo(() => viewOf(memeSaved, extraMemes, memeNosRef.current).book, [memeSaved, extraMemes, memeNosAt]);
+  const memeView = useMemo(() => viewOf(memeSaved, memeExtrasOf(extraMemes), memeNosRef.current).book, [memeSaved, extraMemes, memeNosAt]);
   const memeViewRef = useRef(memeView);
-  memeViewRef.current = viewOf(memeSavedRef.current, extraMemesRef.current, memeNosRef.current).book;
+  memeViewRef.current = viewOf(memeSavedRef.current, memeExtrasOf(extraMemesRef.current), memeNosRef.current).book;
   // 对一遍号：整本里还没有号的（头一回、别的设备新添的、仓库里新认的、她刚添的）给上、存下；memeViewRef 跟着换成对好的
   const pinMemeNos = () => {
-    const r = viewOf(memeSavedRef.current, extraMemesRef.current, memeNosRef.current);
+    const r = viewOf(memeSavedRef.current, memeExtrasOf(extraMemesRef.current), memeNosRef.current);
     memeViewRef.current = r.book;
     if (!r.changed) return;
     memeNosRef.current = r.nos;
